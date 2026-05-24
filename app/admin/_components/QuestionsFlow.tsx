@@ -2,7 +2,7 @@
 
 import { ImageIcon, Music, Plus, Video } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { QuestionForm } from "@/app/admin/_components/QuestionForm";
 import { QuestionsTable } from "@/app/admin/_components/LatestQuestionsTable";
 import type { ExistingAnswerCandidate } from "@/lib/adminAnswerCandidates";
@@ -42,6 +42,8 @@ const categoryOrder: Record<string, number> = {
 };
 
 export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: QuestionsFlowProps) {
+  const topicStepRef = useRef<HTMLElement | null>(null);
+  const questionStepRef = useRef<HTMLElement | null>(null);
   const sortedCategories = useMemo(
     () => [...categories].sort((left, right) => (categoryOrder[left.type] ?? 99) - (categoryOrder[right.type] ?? 99)),
     [categories]
@@ -59,17 +61,25 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
   );
   const selectedTopic = filteredTopics.find((topic) => topic.id === selectedTopicId);
 
+  function scrollToStep(ref: React.RefObject<HTMLElement | null>) {
+    window.requestAnimationFrame(() => {
+      ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   function selectCategory(type: string) {
     setSelectedCategoryType(type);
     setSelectedTopicId("");
     setSuccessMessage(null);
     setFormVersion((value) => value + 1);
+    scrollToStep(topicStepRef);
   }
 
   function selectTopic(topicId: string) {
     setSelectedTopicId(topicId);
     setSuccessMessage(null);
     setFormVersion((value) => value + 1);
+    scrollToStep(questionStepRef);
   }
 
   return (
@@ -104,7 +114,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
       </section>
 
       {selectedCategory && (
-        <section className="grid gap-3">
+        <section ref={topicStepRef} className="grid scroll-mt-28 gap-3">
           <div className="flex flex-col justify-between gap-2 md:flex-row md:items-end">
             <div>
               <h2 className="text-xl font-bold tracking-[-0.03em] text-foreground">2. Выберите тему</h2>
@@ -156,7 +166,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
       )}
 
       {selectedTopic && (
-        <section className="grid gap-5">
+        <section ref={questionStepRef} className="grid scroll-mt-28 gap-5">
           <div>
             <h2 className="text-xl font-bold tracking-[-0.03em] text-foreground">3. Добавьте вопрос</h2>
             <p className="mt-1 text-sm text-muted">Тема и тип медиа зафиксированы. После сохранения форма очистится для следующего вопроса.</p>

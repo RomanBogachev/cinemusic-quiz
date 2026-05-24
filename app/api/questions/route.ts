@@ -5,8 +5,18 @@ import { prisma } from "@/lib/prisma";
 import { questionSchema } from "@/lib/validation";
 import { removePublicUpload } from "@/lib/files";
 import { trimVideoSegment } from "@/lib/videoProcessing";
+import { getCategoryDisplayName } from "@/lib/categories";
 
 export const dynamic = "force-dynamic";
+
+function normalizeSearchValue(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[«»"'`.,!?;:()[\]{}<>/\\|_-]+/g, " ")
+    .replace(/\s+/g, " ");
+}
 
 export async function GET(request: NextRequest) {
   const authError = requireAdmin();
@@ -15,11 +25,37 @@ export async function GET(request: NextRequest) {
   const topicId = request.nextUrl.searchParams.get("topicId");
   const pageParam = request.nextUrl.searchParams.get("page");
   const limitParam = request.nextUrl.searchParams.get("limit");
+  const searchQuery = normalizeSearchValue(request.nextUrl.searchParams.get("q") ?? "");
 
   if (pageParam || limitParam) {
     const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1);
     const limit = Math.min(50, Math.max(1, Number.parseInt(limitParam ?? "10", 10) || 10));
     const where = topicId ? { topicCardId: topicId } : {};
+
+    if (searchQuery) {
+      const questions = await prisma.question.findMany({
+        where,
+        include: { topicCard: { include: { quizType: true } } },
+        orderBy: { createdAt: "desc" }
+      });
+      const searchWords = searchQuery.split(" ").filter((word) => word.length >= 2);
+      const filteredItems = questions.filter((question) => {
+        const categoryName = getCategoryDisplayName(question.topicCard.quizType.type);
+        const searchableValue = normalizeSearchValue(
+          [question.answer, question.topicCard.title, categoryName, question.topicCard.quizType.name].filter(Boolean).join(" ")
+        );
+        return searchableValue.includes(searchQuery) || searchWords.every((word) => searchableValue.includes(word));
+      });
+
+      return NextResponse.json({
+        items: filteredItems.slice(0, limit),
+        page: 1,
+        limit,
+        total: filteredItems.length,
+        totalPages: 1
+      });
+    }
+
     const [items, total] = await Promise.all([
       prisma.question.findMany({
         where,

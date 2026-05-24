@@ -2,7 +2,7 @@
 
 import { Eye, FileQuestion, ImageIcon, Music, Pencil, Trash2, Video } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getCategoryBadgeClassName, getCategoryDisplayName } from "@/lib/categories";
 
 type LatestQuestion = {
@@ -59,13 +59,15 @@ export function QuestionsTable({ title = "Последние добавленн�
     setLoading(true);
     setError(null);
     try {
+      const trimmedQuery = query.trim();
       const params = new URLSearchParams({
-        page: page.toString(),
+        page: trimmedQuery ? "1" : page.toString(),
         limit: limit.toString(),
         sort: "createdAt:desc",
         refresh: refreshKey.toString()
       });
       if (topicId) params.set("topicId", topicId);
+      if (trimmedQuery) params.set("q", trimmedQuery);
       const response = await fetch(`/api/questions?${params.toString()}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Не удалось загрузить вопросы");
       setData((await response.json()) as QuestionsResponse);
@@ -74,7 +76,7 @@ export function QuestionsTable({ title = "Последние добавленн�
     } finally {
       setLoading(false);
     }
-  }, [limit, page, refreshKey, topicId]);
+  }, [limit, page, query, refreshKey, topicId]);
 
   useEffect(() => {
     void loadQuestions();
@@ -82,7 +84,7 @@ export function QuestionsTable({ title = "Последние добавленн�
 
   useEffect(() => {
     setPage(1);
-  }, [topicId]);
+  }, [query, topicId]);
 
   async function deleteQuestion(id: string) {
     if (!confirm("Вы уверены, что хотите удалить этот вопрос? Это действие нельзя отменить.")) return;
@@ -107,17 +109,9 @@ export function QuestionsTable({ title = "Последние добавленн�
   const total = data?.total ?? 0;
   const totalPages = data?.totalPages ?? 1;
   const firstShown = total === 0 ? 0 : (page - 1) * limit + 1;
-  const lastShown = Math.min(page * limit, total);
-  const normalizedQuery = query.trim().toLowerCase();
-  const visibleItems = useMemo(() => {
-    const items = data?.items ?? [];
-    if (!normalizedQuery) return items;
-
-    return items.filter((question) => {
-      const categoryName = getCategoryDisplayName(question.topicCard.quizType.type);
-      return [question.answer, question.topicCard.title, categoryName].some((value) => value?.toLowerCase().includes(normalizedQuery));
-    });
-  }, [data?.items, normalizedQuery]);
+  const searchActive = query.trim().length > 0;
+  const lastShown = searchActive ? Math.min(data?.items.length ?? 0, total) : Math.min(page * limit, total);
+  const visibleItems = data?.items ?? [];
 
   return (
     <section className={showHeader ? "mt-6" : "mt-0"}>
@@ -126,7 +120,9 @@ export function QuestionsTable({ title = "Последние добавленн�
           <div>
             <h2 className="text-2xl font-bold tracking-[-0.03em] text-foreground">{title}</h2>
             {description && <p className="mt-1 text-sm text-muted">{description}</p>}
-            <p className="mt-1 text-xs text-muted">Показано {firstShown}-{lastShown} из {total}</p>
+            <p className="mt-1 text-xs text-muted">
+              {searchActive ? `Найдено ${total}` : `Показано ${firstShown}-${lastShown} из ${total}`}
+            </p>
           </div>
           <div className="flex flex-col gap-2 md:items-end">
             <label className="block w-full md:w-72">
@@ -139,7 +135,9 @@ export function QuestionsTable({ title = "Последние добавленн�
                 placeholder="Найти вопрос..."
               />
             </label>
-            <div className="text-xs font-semibold text-muted">Страница {page} из {totalPages}</div>
+            <div className="text-xs font-semibold text-muted">
+              {searchActive ? "Поиск по всей базе вопросов" : `Страница ${page} из ${totalPages}`}
+            </div>
           </div>
         </div>
       )}
@@ -167,12 +165,12 @@ export function QuestionsTable({ title = "Последние добавленн�
                   <td colSpan={5} className="px-4 py-8 text-center text-danger">{error}</td>
                 </tr>
               )}
-              {!loading && !error && data?.items.length === 0 && (
+              {!loading && !error && !searchActive && data?.items.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-muted">Пока нет добавленных вопросов</td>
                 </tr>
               )}
-              {!loading && !error && (data?.items.length ?? 0) > 0 && visibleItems.length === 0 && (
+              {!loading && !error && (searchActive || (data?.items.length ?? 0) > 0) && visibleItems.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-muted">Ничего не найдено</td>
                 </tr>
@@ -220,7 +218,8 @@ export function QuestionsTable({ title = "Последние добавленн�
           </table>
         </div>
         <div className="flex flex-col justify-between gap-3 border-t border-black/[0.06] px-4 py-3 text-sm text-muted md:flex-row md:items-center">
-          <span>Показано {firstShown}-{lastShown} из {total}</span>
+          <span>{searchActive ? `Найдено ${total}` : `Показано ${firstShown}-${lastShown} из ${total}`}</span>
+          {!searchActive && (
           <div className="flex items-center gap-2">
             <button type="button" className="btn btn-ghost" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>
               Назад
@@ -230,6 +229,7 @@ export function QuestionsTable({ title = "Последние добавленн�
               Вперёд
             </button>
           </div>
+          )}
         </div>
       </div>
     </section>
