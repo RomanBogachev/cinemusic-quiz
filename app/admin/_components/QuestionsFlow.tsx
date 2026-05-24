@@ -63,7 +63,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
 
   function scrollToStep(ref: React.RefObject<HTMLElement | null>) {
     window.requestAnimationFrame(() => {
-      ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      ref.current?.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
     });
   }
 
