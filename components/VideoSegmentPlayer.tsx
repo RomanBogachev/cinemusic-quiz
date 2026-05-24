@@ -1,6 +1,6 @@
 "use client";
 
-import { Play } from "lucide-react";
+import { Pause, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type VideoSegmentPlayerProps = {
@@ -82,21 +82,43 @@ export function VideoSegmentPlayer({ src, start, end }: VideoSegmentPlayerProps)
     rafRef.current = requestAnimationFrame(watchEnd);
   }, [clearRaf, end]);
 
-  async function playSegment() {
+  const pauseSegment = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
-    stop();
-    setPlaying(true);
+    video.pause();
+    setPlaying(false);
+    clearRaf();
+  }, [clearRaf]);
+
+  const playSegment = useCallback(async (restart = false) => {
+    const video = videoRef.current;
+    if (!video) return;
     setError(null);
+    clearRaf();
     try {
-      await waitForSeek(video, start);
+      if (restart || video.currentTime < start || video.currentTime >= end) {
+        await waitForSeek(video, start);
+      }
       await video.play();
+      setPlaying(true);
       rafRef.current = requestAnimationFrame(watchEnd);
       intervalRef.current = window.setInterval(watchEnd, 80);
     } catch {
       setPlaying(false);
       setError("Не удалось запустить видео. Попробуйте ещё раз.");
     }
+  }, [clearRaf, end, start, watchEnd]);
+
+  function toggleSegment() {
+    if (playing) {
+      pauseSegment();
+      return;
+    }
+    void playSegment(false);
+  }
+
+  function restartSegment() {
+    void playSegment(true);
   }
 
   useEffect(() => stop, [src, start, end, stop]);
@@ -109,13 +131,20 @@ export function VideoSegmentPlayer({ src, start, end }: VideoSegmentPlayerProps)
         src={src}
         preload="metadata"
         playsInline
+        onEnded={() => setPlaying(false)}
+        onPause={() => setPlaying(false)}
+        onPlay={() => setPlaying(true)}
         className="mx-auto min-h-0 w-full flex-1 rounded-[18px] bg-black object-contain shadow-[0_24px_80px_rgba(0,0,0,0.56)]"
       />
       <div className="flex justify-center p-4">
         <div className="media-controls-panel flex flex-wrap justify-center gap-2 p-2 md:gap-3">
-          <button type="button" onClick={() => void playSegment()} className="media-control-button media-control-button-primary">
-            <Play size={18} />
-            Играть фрагмент
+          <button type="button" onClick={toggleSegment} className="media-control-button media-control-button-primary">
+            {playing ? <Pause size={18} /> : <Play size={18} />}
+            {playing ? "Пауза" : "Играть фрагмент"}
+          </button>
+          <button type="button" onClick={restartSegment} className="media-control-button">
+            <RotateCcw size={18} />
+            Сначала
           </button>
         </div>
       </div>
