@@ -69,9 +69,9 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
               </select>
             </label>
           )}
-          {selectedQuizType && (
+          {isEditing && selectedQuizType && (
             <div className={`rounded-2xl border p-3 ${getCategoryCardClassName(selectedQuizType.type)}`}>
-              {isEditing && <div className="mb-2 text-xs font-semibold text-muted">Категория темы</div>}
+              <div className="mb-2 text-xs font-semibold text-muted">Категория темы</div>
               <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${getCategoryBadgeClassName(selectedQuizType.type)}`}>
                 {getCategoryDisplayName(selectedQuizType.type)}
               </span>

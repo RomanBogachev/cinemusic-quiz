@@ -25,9 +25,12 @@ export default async function AdminTopicsPage() {
           <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-foreground">Темы</h1>
           <p className="mt-1 text-sm text-muted">Создавайте, редактируйте и удаляйте темы квиза.</p>
         </div>
-        <Link href="/admin/topics/new" className="btn btn-primary">
+        <Link
+          href="/admin/topics/new"
+          className="btn border border-emerald-500 bg-emerald-600 text-white shadow-[0_10px_28px_rgba(16,185,129,0.22)] hover:bg-emerald-700 focus-visible:ring-4 focus-visible:ring-emerald-300/45"
+        >
           <Plus size={18} />
-          Новая тема
+          Создать тему
         </Link>
       </div>
       <div className="space-y-3">

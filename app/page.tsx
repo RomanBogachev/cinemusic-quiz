@@ -1,11 +1,64 @@
 import { AuthRequiredCard } from "@/components/AuthRequiredCard";
+import { AnswerSearch, type AnswerSearchItem } from "@/components/AnswerSearch";
 import { CategoryCard } from "@/components/CategoryCard";
 import { CinemaBackground } from "@/components/CinemaBackground";
 import { getCurrentAdminUser } from "@/lib/auth";
 import { CATEGORY_META } from "@/lib/categories";
+import { prisma } from "@/lib/prisma";
+
+async function getAnswerSearchItems(): Promise<AnswerSearchItem[]> {
+  const questions = await prisma.question.findMany({
+    select: {
+      answer: true,
+      topicCard: {
+        select: {
+          id: true,
+          title: true,
+          quizType: {
+            select: {
+              type: true
+            }
+          }
+        }
+      }
+    },
+    orderBy: { answer: "asc" }
+  });
+
+  const grouped = new Map<string, AnswerSearchItem & { topicIds: Set<string> }>();
+
+  for (const question of questions) {
+    const answer = question.answer.trim();
+    if (!answer) continue;
+
+    const key = answer.toLowerCase();
+    const existing = grouped.get(key);
+    const item =
+      existing ??
+      ({
+        answer,
+        topics: [],
+        topicIds: new Set<string>()
+      } satisfies AnswerSearchItem & { topicIds: Set<string> });
+
+    if (!item.topicIds.has(question.topicCard.id)) {
+      item.topicIds.add(question.topicCard.id);
+      item.topics.push({
+        id: question.topicCard.id,
+        title: question.topicCard.title,
+        categoryType: question.topicCard.quizType.type
+      });
+    }
+
+    grouped.set(key, item);
+  }
+
+  return Array.from(grouped.values()).map(({ topicIds: _topicIds, ...item }) => item);
+}
 
 export default async function HomePage() {
   const adminUser = await getCurrentAdminUser();
+  const answerSearchItems = adminUser ? await getAnswerSearchItems() : [];
 
   return (
     <main className="relative min-h-screen overflow-hidden px-5 py-8 text-white md:px-10">
@@ -20,6 +73,7 @@ export default async function HomePage() {
             <p className="mx-auto mt-7 max-w-4xl text-lg leading-8 text-amber-50/70 md:text-xl">
               Выберите формат, откройте тематическую карточку и показывайте вопросы на ноутбуке или телевизоре. Ответ раскрывается только по команде ведущего.
             </p>
+            <AnswerSearch items={answerSearchItems} />
           </div>
           <div className="grid gap-5 lg:grid-cols-3">
             {CATEGORY_META.map((category, index) => (
