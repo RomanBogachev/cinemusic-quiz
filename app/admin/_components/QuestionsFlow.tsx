@@ -108,7 +108,10 @@ export function QuestionsFlow({ categories, topics }: QuestionsFlowProps) {
               <h2 className="text-xl font-bold tracking-[-0.03em] text-foreground">2. Выберите тему</h2>
               <p className="mt-1 text-sm text-muted">Показаны только темы категории «{getCategoryDisplayName(selectedCategory.type)}».</p>
             </div>
-            <Link href="/admin/topics/new" className="btn btn-ghost">
+            <Link
+              href="/admin/topics/new"
+              className="btn border border-emerald-500 bg-emerald-600 text-white shadow-[0_10px_28px_rgba(16,185,129,0.22)] hover:bg-emerald-700 focus-visible:ring-4 focus-visible:ring-emerald-300/45"
+            >
               <Plus size={17} />
               Создать тему
             </Link>

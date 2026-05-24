@@ -2,7 +2,7 @@
 
 import { Eye, FileQuestion, ImageIcon, Music, Pencil, Trash2, Video } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCategoryBadgeClassName, getCategoryDisplayName } from "@/lib/categories";
 
 type LatestQuestion = {
@@ -53,6 +53,7 @@ export function QuestionsTable({ title = "Последние добавленн�
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const loadQuestions = useCallback(async () => {
     setLoading(true);
@@ -107,6 +108,16 @@ export function QuestionsTable({ title = "Последние добавленн�
   const totalPages = data?.totalPages ?? 1;
   const firstShown = total === 0 ? 0 : (page - 1) * limit + 1;
   const lastShown = Math.min(page * limit, total);
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleItems = useMemo(() => {
+    const items = data?.items ?? [];
+    if (!normalizedQuery) return items;
+
+    return items.filter((question) => {
+      const categoryName = getCategoryDisplayName(question.topicCard.quizType.type);
+      return [question.answer, question.topicCard.title, categoryName].some((value) => value?.toLowerCase().includes(normalizedQuery));
+    });
+  }, [data?.items, normalizedQuery]);
 
   return (
     <section className={showHeader ? "mt-6" : "mt-0"}>
@@ -117,7 +128,19 @@ export function QuestionsTable({ title = "Последние добавленн�
             {description && <p className="mt-1 text-sm text-muted">{description}</p>}
             <p className="mt-1 text-xs text-muted">Показано {firstShown}-{lastShown} из {total}</p>
           </div>
-          <div className="text-xs font-semibold text-muted">Страница {page} из {totalPages}</div>
+          <div className="flex flex-col gap-2 md:items-end">
+            <label className="block w-full md:w-72">
+              <span className="sr-only">Поиск вопросов</span>
+              <input
+                className="input h-10 text-sm"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Найти вопрос..."
+              />
+            </label>
+            <div className="text-xs font-semibold text-muted">Страница {page} из {totalPages}</div>
+          </div>
         </div>
       )}
 
@@ -149,7 +172,12 @@ export function QuestionsTable({ title = "Последние добавленн�
                   <td colSpan={5} className="px-4 py-8 text-center text-muted">Пока нет добавленных вопросов</td>
                 </tr>
               )}
-              {!loading && !error && data?.items.map((question) => (
+              {!loading && !error && (data?.items.length ?? 0) > 0 && visibleItems.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-muted">Ничего не найдено</td>
+                </tr>
+              )}
+              {!loading && !error && visibleItems.map((question) => (
                 <tr key={question.id} className="transition hover:bg-primary/[0.04]">
                   <td className="px-4 py-2.5">
                     {question.mediaType === "image" && question.mediaFilePath ? (
