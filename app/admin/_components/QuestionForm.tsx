@@ -2,11 +2,13 @@
 
 import type { Question } from "@prisma/client";
 import { Save } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { AudioWaveformEditor } from "@/components/AudioWaveformEditor";
 import { MediaUploadField } from "@/components/MediaUploadField";
 import { VideoTrimmer } from "@/components/admin/video/VideoTrimmer";
+import type { ExistingAnswerCandidate } from "@/lib/adminAnswerCandidates";
 import { getCategoryBadgeClassName, getCategoryCardClassName, getCategoryDisplayName } from "@/lib/categories";
 import { getMediaTypeDescription, getMediaTypeFromQuizType, MEDIA_TYPE_LABELS } from "@/lib/mediaTypes";
 import type { QuestionMediaType } from "@/lib/types";
@@ -28,11 +30,22 @@ type QuestionFormProps = {
   question?: Question;
   initialTopicId?: string;
   lockedTopicId?: string;
+  existingAnswerCandidates?: ExistingAnswerCandidate[];
   onSaved?: (payload: { id?: string; topicCardId?: string }) => void;
 };
 
-export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, onSaved }: QuestionFormProps) {
+function normalizeAnswer(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[«»"'`.,!?;:()[\]{}<>/\\|_-]+/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, existingAnswerCandidates = [], onSaved }: QuestionFormProps) {
   const router = useRouter();
+  const answerInputId = useId();
   const [topicCardId, setTopicCardId] = useState(lockedTopicId ?? question?.topicCardId ?? initialTopicId ?? topics[0]?.id ?? "");
   const selectedTopic = useMemo(() => topics.find((topic) => topic.id === topicCardId), [topics, topicCardId]);
   const expectedMediaType = selectedTopic ? getMediaTypeFromQuizType(selectedTopic.quizType.type) : "image";
@@ -49,10 +62,30 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
   const [videoReady, setVideoReady] = useState(mediaType !== "video" || !mediaFilePath);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [answerFocused, setAnswerFocused] = useState(false);
 
   const uploadKind = mediaType === "image" ? "image" : mediaType === "audio" ? "audio" : "video";
   const mediaMismatch = Boolean(question && selectedTopic && question.topicCardId === topicCardId && question.mediaType !== expectedMediaType);
   const audioEditorSrc = mediaType === "audio" ? audioPreviewSrc ?? mediaFilePath : "";
+  const similarAnswers = useMemo(() => {
+    const normalizedAnswer = normalizeAnswer(answer);
+    if (normalizedAnswer.length < 3) return [];
+
+    const answerWords = normalizedAnswer.split(" ").filter((word) => word.length >= 2);
+
+    return existingAnswerCandidates
+      .filter((candidate) => candidate.id !== question?.id)
+      .filter((candidate) => {
+        const normalizedCandidate = normalizeAnswer(candidate.answer);
+        if (!normalizedCandidate) return false;
+        return (
+          normalizedCandidate.includes(normalizedAnswer) ||
+          normalizedAnswer.includes(normalizedCandidate) ||
+          (answerWords.length > 0 && answerWords.every((word) => normalizedCandidate.includes(word)))
+        );
+      })
+      .slice(0, 8);
+  }, [answer, existingAnswerCandidates, question?.id]);
 
   useEffect(() => {
     if (!question || question.topicCardId !== topicCardId) {
@@ -167,10 +200,44 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
               </div>
             </div>
           </div>
-          <label>
-            <span className="mb-1.5 block text-xs font-semibold text-muted">Правильный ответ</span>
-            <input className="input text-sm" value={answer} onChange={(event) => setAnswer(event.target.value)} required />
-          </label>
+          <div className="relative">
+            <label htmlFor={answerInputId} className="mb-1.5 block text-xs font-semibold text-muted">
+              Правильный ответ
+            </label>
+            <input
+              id={answerInputId}
+              className="input text-sm"
+              value={answer}
+              onChange={(event) => setAnswer(event.target.value)}
+              onBlur={() => {
+                window.setTimeout(() => setAnswerFocused(false), 120);
+              }}
+              onFocus={() => setAnswerFocused(true)}
+              autoComplete="off"
+              required
+            />
+            {answerFocused && similarAnswers.length > 0 && (
+              <div className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-black/[0.08] bg-white/95 text-sm shadow-floating backdrop-blur">
+                <div className="border-b border-black/[0.06] px-3 py-2 text-xs font-semibold text-muted">Похожие ответы уже есть</div>
+                <div className="max-h-72 overflow-y-auto">
+                  {similarAnswers.map((candidate) => (
+                    <div key={candidate.id} className="border-b border-black/[0.05] px-3 py-2.5 last:border-b-0">
+                      <div className="font-bold text-foreground">{candidate.answer}</div>
+                      <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs leading-5 text-muted">
+                        <span>
+                          Тема:{" "}
+                          <Link href={`/admin/topics/${candidate.topicId}`} className="font-semibold text-primary hover:underline">
+                            {candidate.topicTitle}
+                          </Link>
+                        </span>
+                        {candidate.categoryType && <span>Категория: {getCategoryDisplayName(candidate.categoryType)}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         <aside className="grid min-w-0 content-start gap-4">

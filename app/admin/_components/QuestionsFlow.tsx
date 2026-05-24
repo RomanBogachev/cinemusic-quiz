@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { QuestionForm } from "@/app/admin/_components/QuestionForm";
 import { QuestionsTable } from "@/app/admin/_components/LatestQuestionsTable";
+import type { ExistingAnswerCandidate } from "@/lib/adminAnswerCandidates";
 import { getCategoryBadgeClassName, getCategoryCardClassName, getCategoryDisplayName } from "@/lib/categories";
 
 type AdminCategory = {
@@ -25,6 +26,7 @@ type AdminTopic = {
 type QuestionsFlowProps = {
   categories: AdminCategory[];
   topics: AdminTopic[];
+  existingAnswerCandidates: ExistingAnswerCandidate[];
 };
 
 const categoryIcons = {
@@ -39,7 +41,7 @@ const categoryOrder: Record<string, number> = {
   music: 2
 };
 
-export function QuestionsFlow({ categories, topics }: QuestionsFlowProps) {
+export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: QuestionsFlowProps) {
   const sortedCategories = useMemo(
     () => [...categories].sort((left, right) => (categoryOrder[left.type] ?? 99) - (categoryOrder[right.type] ?? 99)),
     [categories]
@@ -164,6 +166,7 @@ export function QuestionsFlow({ categories, topics }: QuestionsFlowProps) {
             key={`${selectedTopic.id}-${formVersion}`}
             topics={[selectedTopic]}
             lockedTopicId={selectedTopic.id}
+            existingAnswerCandidates={existingAnswerCandidates}
             onSaved={() => {
               setSuccessMessage("Вопрос сохранён.");
               setQuestionsRefreshKey((value) => value + 1);

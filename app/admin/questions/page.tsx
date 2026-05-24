@@ -4,6 +4,7 @@ import { AdminLayout } from "@/components/AdminLayout";
 import { CinemaBackground } from "@/components/CinemaBackground";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { ensureCategories } from "@/lib/ensureCategories";
+import { getExistingAnswerCandidates } from "@/lib/adminAnswerCandidates";
 import { prisma } from "@/lib/prisma";
 
 const categoryOrder: Record<string, number> = {
@@ -15,9 +16,10 @@ const categoryOrder: Record<string, number> = {
 export default async function AdminQuestionsPage() {
   if (!isAdminAuthenticated()) redirect("/admin");
   await ensureCategories();
-  const [categories, topics] = await Promise.all([
+  const [categories, topics, existingAnswerCandidates] = await Promise.all([
     prisma.quizType.findMany({ orderBy: { type: "asc" } }),
-    prisma.topicCard.findMany({ include: { quizType: true }, orderBy: { title: "asc" } })
+    prisma.topicCard.findMany({ include: { quizType: true }, orderBy: { title: "asc" } }),
+    getExistingAnswerCandidates()
   ]);
 
   const serializedCategories = categories
@@ -45,7 +47,7 @@ export default async function AdminQuestionsPage() {
           <p className="mt-1 text-sm text-muted">Выберите тип вопроса, затем тему и добавьте медиа-вопрос.</p>
         </div>
       </div>
-      <QuestionsFlow categories={serializedCategories} topics={serializedTopics} />
+      <QuestionsFlow categories={serializedCategories} topics={serializedTopics} existingAnswerCandidates={existingAnswerCandidates} />
     </AdminLayout>
   );
 }
