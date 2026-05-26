@@ -51,7 +51,7 @@ const segmentDurations = [
 ] as const;
 
 const minSegmentDuration = 0.1;
-const regionColor = "rgba(251, 191, 36, 0.32)";
+const regionColor = "rgba(251, 191, 36, 0)";
 const timelinePadding = 16;
 
 function formatTime(value: number) {
@@ -174,6 +174,21 @@ export function AudioWaveformEditor({
   const segmentWidthPercent = duration > 0 ? clamp((selectedDuration / duration) * 100, 0, 100) : 0;
   const rulerWidth = Math.max(0, timelineViewportWidth - timelinePadding * 2);
   const rulerTicks = useMemo(() => buildRulerTicks(duration, rulerWidth), [duration, rulerWidth]);
+  const durationMarkers = useMemo(
+    () =>
+      segmentDurations
+        .map((durationOption) => {
+          const markerTime = currentTime + durationOption.value;
+          return {
+            ...durationOption,
+            markerTime,
+            percent: duration > 0 ? clamp((markerTime / duration) * 100, 0, 100) : 0,
+            active: activeDuration === durationOption.value
+          };
+        })
+        .filter((marker) => duration > 0 && marker.markerTime <= duration),
+    [activeDuration, currentTime, duration]
+  );
 
   useEffect(() => {
     onRangeChangeRef.current = onRangeChange;
@@ -611,7 +626,7 @@ export function AudioWaveformEditor({
             </div>
             <div ref={containerRef} className="relative z-10 overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-b from-emerald-950/75 to-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]" />
             <div
-              className="absolute bottom-8 top-12 z-20 cursor-grab rounded-xl border border-amber-200/90 bg-amber-300/[0.24] shadow-[0_0_24px_rgba(251,191,36,0.28)] active:cursor-grabbing"
+              className="absolute bottom-8 top-12 z-20 cursor-grab rounded-xl bg-transparent active:cursor-grabbing"
               style={{
                 left: `calc(1rem + (100% - 2rem) * ${segmentStartPercent / 100})`,
                 width: `calc((100% - 2rem) * ${segmentWidthPercent / 100})`,
@@ -622,35 +637,53 @@ export function AudioWaveformEditor({
               onPointerUp={handleSegmentPointerUp}
               onPointerCancel={handleSegmentPointerUp}
               aria-label="Переместить фрагмент"
-            >
-              <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-amber-100/55" />
-            </div>
+            />
             <button
               type="button"
               aria-label="Изменить начало фрагмента"
-              className="group absolute bottom-7 top-11 z-30 w-5 -translate-x-1/2 cursor-ew-resize bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200/35"
+              className="group absolute bottom-7 top-11 z-30 w-5 -translate-x-1/2 cursor-ew-resize bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200/35"
               style={{ left: `calc(1rem + (100% - 2rem) * ${segmentStartPercent / 100})` }}
               onPointerDown={(event) => handleSegmentPointerDown("start", event)}
               onPointerMove={handleSegmentPointerMove}
               onPointerUp={handleSegmentPointerUp}
               onPointerCancel={handleSegmentPointerUp}
-            >
-              <span className="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rounded-full bg-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.58)] transition group-hover:w-1" />
-              <span className="absolute -top-1 left-1/2 h-2 w-3 -translate-x-1/2 rounded-sm bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.45)]" />
-            </button>
+            />
             <button
               type="button"
               aria-label="Изменить конец фрагмента"
-              className="group absolute bottom-7 top-11 z-30 w-5 -translate-x-1/2 cursor-ew-resize bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200/35"
+              className="group absolute bottom-7 top-11 z-30 w-5 -translate-x-1/2 cursor-ew-resize bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200/35"
               style={{ left: `calc(1rem + (100% - 2rem) * ${(segmentStartPercent + segmentWidthPercent) / 100})` }}
               onPointerDown={(event) => handleSegmentPointerDown("end", event)}
               onPointerMove={handleSegmentPointerMove}
               onPointerUp={handleSegmentPointerUp}
               onPointerCancel={handleSegmentPointerUp}
-            >
-              <span className="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rounded-full bg-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.58)] transition group-hover:w-1" />
-              <span className="absolute -top-1 left-1/2 h-2 w-3 -translate-x-1/2 rounded-sm bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.45)]" />
-            </button>
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-8 top-12 z-30">
+              {durationMarkers.map((marker) => (
+                <div
+                  key={marker.value}
+                  className="absolute bottom-0 top-0 -translate-x-1/2"
+                  style={{ left: `calc(1rem + (100% - 2rem) * ${marker.percent / 100})` }}
+                >
+                  <span
+                    className={`absolute inset-y-3 left-1/2 w-px -translate-x-1/2 rounded-full ${
+                      marker.active
+                        ? "bg-cyan-100 shadow-[0_0_12px_rgba(103,232,249,0.72)]"
+                        : "bg-slate-100/42"
+                    }`}
+                  />
+                  <span
+                    className={`absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-extrabold tabular-nums shadow-[0_8px_20px_rgba(15,23,42,0.22)] ${
+                      marker.active
+                        ? "border-cyan-100 bg-cyan-50 text-cyan-950"
+                        : "border-white/20 bg-slate-950/78 text-slate-100"
+                    }`}
+                  >
+                    +{marker.value}с
+                  </span>
+                </div>
+              ))}
+            </div>
             <div
               className="pointer-events-none absolute bottom-5 top-12 z-40 w-px rounded-full bg-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.72)]"
               style={{ left: `calc(1rem + (100% - 2rem) * ${playheadPercent / 100})` }}
