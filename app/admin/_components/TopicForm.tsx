@@ -46,9 +46,9 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
   }
 
   return (
-    <form onSubmit={submit} className="apple-card w-full p-4 md:p-6">
+    <form onSubmit={submit} className="w-full rounded-[30px] border border-white/70 bg-white/[0.90] p-4 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.82)] backdrop-blur md:p-6">
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="grid content-start gap-4 rounded-[22px] border border-black/[0.05] bg-white/55 p-4 md:p-5">
+        <div className="grid content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-50/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] md:p-5">
           <label>
             <span className="mb-1.5 block text-xs font-semibold text-muted">Название</span>
             <input className="input text-sm" value={title} onChange={(event) => setTitle(event.target.value)} required />
@@ -81,7 +81,7 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
             <div className="rounded-2xl border border-black/[0.06] bg-black/[0.03] p-3 text-sm text-muted">Категория не задана</div>
           )}
         </div>
-        <div className="grid content-start gap-3 rounded-[22px] border border-black/[0.05] bg-black/[0.025] p-4 md:p-5">
+        <div className="grid content-start gap-3 rounded-[24px] border border-black/[0.06] bg-slate-950/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.70)] md:p-5">
           <div>
             <span className="mb-1.5 block text-xs font-semibold text-muted">Обложка</span>
             <MediaUploadField kind="cover" value={coverImage} onChange={setCoverImage} />

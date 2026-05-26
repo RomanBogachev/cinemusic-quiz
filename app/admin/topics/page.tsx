@@ -20,8 +20,9 @@ export default async function AdminTopicsPage() {
   return (
     <AdminLayout>
       <CinemaBackground />
-      <div className="mb-6 flex flex-col justify-between gap-3 rounded-[28px] border border-black/[0.06] bg-white/70 p-5 shadow-soft backdrop-blur md:flex-row md:items-end md:p-6">
+      <div className="mb-6 flex flex-col justify-between gap-3 overflow-hidden rounded-[30px] border border-white/70 bg-[linear-gradient(135deg,rgba(255,255,255,0.92),rgba(255,255,255,0.70)),radial-gradient(circle_at_right,rgba(16,185,129,0.16),transparent_42%)] p-5 shadow-[0_18px_60px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur md:flex-row md:items-end md:p-6">
         <div>
+          <div className="mb-2 inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-emerald-800">Библиотека тем</div>
           <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-foreground">Темы</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Создавайте, редактируйте и удаляйте темы квиза.</p>
         </div>
@@ -35,7 +36,7 @@ export default async function AdminTopicsPage() {
       </div>
       <div className="space-y-3">
         {topics.map((topic) => (
-          <div key={topic.id} className={`apple-card flex flex-col justify-between gap-4 overflow-hidden border p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-floating md:flex-row md:items-center ${getCategoryCardClassName(topic.quizType.type)}`}>
+          <div key={topic.id} className={`flex flex-col justify-between gap-4 overflow-hidden rounded-[26px] border p-4 shadow-[0_14px_46px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_70px_rgba(15,23,42,0.13)] md:flex-row md:items-center ${getCategoryCardClassName(topic.quizType.type)}`}>
             <div className="flex min-w-0 items-center gap-4">
               {topic.coverImage ? (
                 // eslint-disable-next-line @next/next/no-img-element

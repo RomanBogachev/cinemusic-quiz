@@ -148,14 +148,14 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
   }
 
   return (
-    <form onSubmit={submit} className="apple-card w-full min-w-0 overflow-hidden p-4 md:p-6">
+    <form onSubmit={submit} className="w-full min-w-0 overflow-hidden rounded-[30px] border border-white/70 bg-white/[0.90] p-4 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.82)] backdrop-blur md:p-6">
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]">
-        <div className="grid min-w-0 content-start gap-4 rounded-[22px] border border-black/[0.05] bg-white/55 p-4 md:p-5">
+        <div className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-50/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] md:p-5">
           <div className="grid gap-4 lg:grid-cols-2">
             {lockedTopicId && selectedTopic ? (
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-muted">Выбранная тема</span>
-                <div className={`rounded-[18px] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] ${getCategoryCardClassName(selectedTopic.quizType.type)}`}>
+                <div className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${getCategoryCardClassName(selectedTopic.quizType.type)}`}>
                   <div className="text-sm font-bold text-foreground">{selectedTopic.title}</div>
                   <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted">{selectedTopic.description}</p>
                 </div>
@@ -183,7 +183,7 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
             )}
             <div>
               <span className="mb-1.5 block text-xs font-semibold text-muted">Тип медиа</span>
-              <div className={`rounded-[18px] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] ${selectedTopic ? getCategoryCardClassName(selectedTopic.quizType.type) : "border-black/[0.06] bg-primary/[0.06]"}`}>
+              <div className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${selectedTopic ? getCategoryCardClassName(selectedTopic.quizType.type) : "border-black/[0.06] bg-primary/[0.06]"}`}>
                 <div className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${selectedTopic ? getCategoryBadgeClassName(selectedTopic.quizType.type) : "border-primary/20 bg-primary/10 text-primary"}`}>
                   Тип медиа: {MEDIA_TYPE_LABELS[mediaType]}
                 </div>
@@ -218,7 +218,7 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
             />
             {answerFocused && similarAnswers.length > 0 && (
               <div className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-amber-300/30 bg-white/95 text-sm shadow-floating backdrop-blur">
-                <div className="border-b border-amber-200/35 bg-amber-50/70 px-3 py-2 text-xs font-semibold text-amber-800">Похожие ответы уже есть</div>
+                <div className="border-b border-amber-200/45 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900">Похожие ответы уже есть</div>
                 <div className="max-h-72 overflow-y-auto">
                   {similarAnswers.map((candidate) => (
                     <div key={candidate.id} className="border-b border-black/[0.05] px-3 py-2.5 transition hover:bg-amber-50/45 last:border-b-0">
@@ -240,7 +240,7 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
           </div>
         </div>
 
-        <aside className="grid min-w-0 content-start gap-4 rounded-[22px] border border-black/[0.05] bg-black/[0.025] p-4 md:p-5">
+        <aside className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-950/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.70)] md:p-5">
           <div className="min-w-0">
             <span className="mb-1.5 block text-xs font-semibold text-muted">Медиафайл</span>
             <MediaUploadField
@@ -255,12 +255,12 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
           {mediaType === "audio" && (
             <div className="grid gap-3">
               {audioEditorSrc && (
-                <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-xs leading-5 text-emerald-800">
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold leading-5 text-emerald-900">
                   Фрагмент выбирается на timeline ниже и сохраняется автоматически как start/end. Ручные поля начала и конца больше не нужны.
                 </div>
               )}
               {!audioEditorSrc && (
-                <div className="rounded-2xl border border-black/[0.06] bg-black/[0.03] p-4 text-xs leading-5 text-muted">
+                <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
                   Загрузите аудиофайл, чтобы сразу открыть waveform и выбрать стартовый фрагмент.
                 </div>
               )}
@@ -268,7 +268,7 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
           )}
 
           {mediaType === "video" && !mediaFilePath && (
-            <div className="rounded-2xl border border-black/[0.06] bg-black/[0.03] p-4 text-xs leading-5 text-muted">
+            <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
               Загрузите mp4-файл, чтобы открыть таймлайн и выбрать фрагмент для проигрывания в квизе.
             </div>
           )}

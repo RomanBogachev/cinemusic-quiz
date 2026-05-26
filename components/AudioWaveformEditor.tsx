@@ -557,19 +557,19 @@ export function AudioWaveformEditor({
       tabIndex={0}
       onKeyDown={handleEditorKeyDown}
       onPointerDownCapture={handleEditorPointerDownCapture}
-      className="max-w-full overflow-hidden rounded-[28px] border border-emerald-300/25 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.13),transparent_34%),#020617] p-4 shadow-[0_22px_70px_rgba(15,23,42,0.26),inset_0_1px_0_rgba(255,255,255,0.06)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300/25 md:p-5"
+      className="max-w-full overflow-hidden rounded-[28px] border border-emerald-300/30 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.18),transparent_36%),radial-gradient(circle_at_bottom_right,rgba(20,184,166,0.12),transparent_32%),#020617] p-4 shadow-[0_24px_78px_rgba(15,23,42,0.32),inset_0_1px_0_rgba(255,255,255,0.08)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300/30 md:p-5"
     >
-      <div className="mb-4 flex flex-col justify-between gap-3 rounded-[22px] border border-white/10 bg-white/[0.045] p-4 md:flex-row md:items-end">
+      <div className="mb-4 flex flex-col justify-between gap-3 rounded-[22px] border border-white/[0.12] bg-slate-900/[0.72] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] md:flex-row md:items-end">
         <div>
-          <div className="mb-2 inline-flex rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-100/80">
+          <div className="mb-2 inline-flex rounded-full border border-emerald-200/70 bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-emerald-950 shadow-[0_8px_20px_rgba(16,185,129,0.16)]">
             Точный таймлайн
           </div>
           <h3 className="text-2xl font-extrabold tracking-[-0.04em] text-white">Редактор аудиофрагмента</h3>
-          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-300">
+          <p className="mt-1 max-w-3xl text-sm font-medium leading-6 text-slate-200">
             Поставьте playhead на нужный момент и выберите длительность фрагмента. Пробел — Play/Pause.
           </p>
         </div>
-        <div className="rounded-full border border-white/10 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+        <div className="rounded-full border border-cyan-200/40 bg-cyan-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_26px_rgba(103,232,249,0.16)]">
           {formatTime(currentTime)} / {duration ? formatTime(duration) : "..."}
         </div>
       </div>
@@ -611,7 +611,7 @@ export function AudioWaveformEditor({
             </div>
             <div ref={containerRef} className="relative z-10 overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-b from-emerald-950/75 to-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]" />
             <div
-              className="absolute bottom-8 top-12 z-20 cursor-grab rounded-xl border border-amber-200/90 bg-amber-300/24 shadow-[0_0_24px_rgba(251,191,36,0.28)] active:cursor-grabbing"
+              className="absolute bottom-8 top-12 z-20 cursor-grab rounded-xl border border-amber-200/90 bg-amber-300/[0.24] shadow-[0_0_24px_rgba(251,191,36,0.28)] active:cursor-grabbing"
               style={{
                 left: `calc(1rem + (100% - 2rem) * ${segmentStartPercent / 100})`,
                 width: `calc((100% - 2rem) * ${segmentWidthPercent / 100})`,
@@ -668,16 +668,16 @@ export function AudioWaveformEditor({
         </div>
       </div>
 
-      {uploadStatus === "uploading" && <p className="mt-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-sm text-cyan-100">Загрузка аудио в фоне...</p>}
-      {uploadStatus === "error" && <p className="mt-3 rounded-2xl border border-rose-300/25 bg-rose-500/10 px-3 py-2 text-sm text-rose-100">{uploadError ?? "Не удалось загрузить аудио"}</p>}
-      {error && <p className="mt-3 rounded-2xl border border-rose-300/25 bg-rose-500/10 px-3 py-2 text-sm text-rose-100">{error}</p>}
+      {uploadStatus === "uploading" && <p className="mt-3 rounded-2xl border border-cyan-200/[0.55] bg-cyan-50 px-3 py-2 text-sm font-semibold text-cyan-950">Загрузка аудио в фоне...</p>}
+      {uploadStatus === "error" && <p className="mt-3 rounded-2xl border border-rose-200/70 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-950">{uploadError ?? "Не удалось загрузить аудио"}</p>}
+      {error && <p className="mt-3 rounded-2xl border border-rose-200/70 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-950">{error}</p>}
 
       <div className="mt-4 grid gap-3">
-        <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/10 bg-white/[0.055] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-          <span className="px-2 text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Трек</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/[0.12] bg-slate-900/70 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+          <span className="px-2 text-xs font-extrabold uppercase tracking-[0.18em] text-slate-200">Трек</span>
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/80 bg-white/95 px-4 py-2 text-sm font-extrabold text-slate-950 shadow-[0_10px_28px_rgba(255,255,255,0.12)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/35 active:translate-y-0 disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-white/20 disabled:text-slate-500"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-emerald-200 bg-emerald-100 px-4 py-2 text-sm font-extrabold text-emerald-950 shadow-[0_10px_28px_rgba(16,185,129,0.18)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200/[0.55] active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
             onClick={() => void playPause()}
             disabled={!ready}
           >
@@ -686,7 +686,7 @@ export function AudioWaveformEditor({
           </button>
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200/80 bg-slate-100 px-4 py-2 text-sm font-extrabold text-slate-950 shadow-[0_10px_28px_rgba(255,255,255,0.10)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-100/35 active:translate-y-0 disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-white/20 disabled:text-slate-500"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-extrabold text-slate-950 shadow-[0_10px_28px_rgba(255,255,255,0.12)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-100/45 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
             onClick={stop}
             disabled={!ready}
           >
@@ -695,7 +695,7 @@ export function AudioWaveformEditor({
           </button>
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-full border border-cyan-200/70 bg-cyan-50 px-3.5 py-2 text-sm font-extrabold text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.14)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/45 active:translate-y-0 disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-white/20 disabled:text-slate-500"
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-sm font-extrabold text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.16)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/50 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
             onClick={() => nudgePlayhead(-0.5)}
             disabled={!ready}
             aria-label="Сдвинуть playhead на 0.5 секунды назад"
@@ -704,20 +704,20 @@ export function AudioWaveformEditor({
           </button>
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-full border border-cyan-200/70 bg-cyan-50 px-3.5 py-2 text-sm font-extrabold text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.14)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/45 active:translate-y-0 disabled:cursor-not-allowed disabled:border-white/20 disabled:bg-white/20 disabled:text-slate-500"
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-sm font-extrabold text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.16)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/50 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
             onClick={() => nudgePlayhead(0.5)}
             disabled={!ready}
             aria-label="Сдвинуть playhead на 0.5 секунды вперёд"
           >
             +0.5 сек
           </button>
-          <div className="ml-auto w-full rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs font-semibold tabular-nums text-cyan-100 sm:w-auto">
+          <div className="ml-auto w-full rounded-xl border border-cyan-200/70 bg-cyan-50 px-3 py-2 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.12)] sm:w-auto">
             Текущий момент: {formatTime(currentTime)}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/10 bg-white/[0.055] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-          <span className="px-2 text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Фрагмент</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/[0.12] bg-slate-900/70 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+          <span className="px-2 text-xs font-extrabold uppercase tracking-[0.18em] text-slate-200">Фрагмент</span>
           {segmentDurations.map((durationOption) => (
             <button
               key={durationOption.value}
@@ -731,24 +731,29 @@ export function AudioWaveformEditor({
               {durationOption.label}
             </button>
           ))}
-          <div className="ml-auto grid w-full min-w-[240px] grid-cols-3 overflow-hidden rounded-xl border border-amber-300/30 bg-amber-300/10 text-xs font-semibold tabular-nums text-amber-100 sm:w-auto">
-            <span className="border-r border-amber-200/20 px-3 py-2">
-              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-100/55">Начало</span>
+          <div className="ml-auto grid w-full min-w-[240px] grid-cols-3 overflow-hidden rounded-xl border border-amber-200/70 bg-amber-50 text-xs font-extrabold tabular-nums text-amber-950 shadow-[0_10px_24px_rgba(251,191,36,0.14)] sm:w-auto">
+            <span className="border-r border-amber-200 px-3 py-2">
+              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Начало</span>
               {formatTime(start)}
             </span>
-            <span className="border-r border-amber-200/20 px-3 py-2">
-              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-100/55">Конец</span>
+            <span className="border-r border-amber-200 px-3 py-2">
+              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Конец</span>
               {formatTime(end)}
             </span>
             <span className="px-3 py-2">
-              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-100/55">Длина</span>
+              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Длина</span>
               {formatTime(selectedDuration)}
             </span>
           </div>
         </div>
 
         <div className="flex justify-end">
-          <button type="button" className="btn btn-primary" onClick={() => void saveSegments()} disabled={saving || !questionId}>
+          <button
+            type="button"
+            className="btn btn-primary disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-800 disabled:text-slate-200 disabled:shadow-none"
+            onClick={() => void saveSegments()}
+            disabled={saving || !questionId}
+          >
             <Save size={18} />
             {saving ? "Сохраняю..." : questionId ? "Применить настройки" : "Нарезки доступны после сохранения"}
           </button>

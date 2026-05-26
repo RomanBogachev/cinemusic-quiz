@@ -116,9 +116,9 @@ export function QuestionsTable({ title = "Последние добавленн�
   return (
     <section className={showHeader ? "mt-6" : "mt-0"}>
       {showHeader && (
-        <div className="mb-3 flex flex-col justify-between gap-3 rounded-[24px] border border-black/[0.06] bg-white/70 p-4 shadow-soft backdrop-blur md:flex-row md:items-end">
+        <div className="mb-3 flex flex-col justify-between gap-3 rounded-[28px] border border-white/70 bg-white/[0.82] p-4 shadow-[0_16px_52px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.80)] backdrop-blur md:flex-row md:items-end">
           <div>
-            <h2 className="text-2xl font-bold tracking-[-0.03em] text-foreground">{title}</h2>
+            <h2 className="text-2xl font-extrabold tracking-[-0.04em] text-foreground">{title}</h2>
             {description && <p className="mt-1 text-sm text-muted">{description}</p>}
             <p className="mt-1 text-xs text-muted">
               {searchActive ? `Найдено ${total}` : `Показано ${firstShown}-${lastShown} из ${total}`}
@@ -128,7 +128,7 @@ export function QuestionsTable({ title = "Последние добавленн�
             <label className="block w-full md:w-80">
               <span className="sr-only">Поиск вопросов</span>
               <input
-                className="input h-11 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.72)]"
+                className="input h-11 border-black/[0.08] bg-white text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] transition focus:border-primary/50"
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -142,10 +142,10 @@ export function QuestionsTable({ title = "Последние добавленн�
         </div>
       )}
 
-      <div className="apple-card overflow-hidden p-0">
+      <div className="overflow-hidden rounded-[28px] border border-white/70 bg-white/[0.90] p-0 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.80)] backdrop-blur">
         <div className="overflow-x-auto">
           <table className="min-w-[760px] w-full border-collapse text-left text-sm">
-            <thead className="border-b border-black/[0.06] bg-black/[0.035] text-[11px] uppercase tracking-[0.1em] text-muted">
+            <thead className="border-b border-black/[0.07] bg-slate-950 text-[11px] uppercase tracking-[0.12em] text-slate-100">
               <tr>
                 <th className="px-5 py-3.5 font-bold">Preview</th>
                 <th className="px-5 py-3.5 font-bold">Ответ</th>
@@ -176,7 +176,7 @@ export function QuestionsTable({ title = "Последние добавленн�
                 </tr>
               )}
               {!loading && !error && visibleItems.map((question) => (
-                <tr key={question.id} className="transition hover:bg-primary/[0.045]">
+                <tr key={question.id} className="transition duration-200 hover:bg-primary/[0.055]">
                   <td className="px-5 py-3">
                     {question.mediaType === "image" && question.mediaFilePath ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -217,7 +217,7 @@ export function QuestionsTable({ title = "Последние добавленн�
             </tbody>
           </table>
         </div>
-        <div className="flex flex-col justify-between gap-3 border-t border-black/[0.06] bg-black/[0.015] px-5 py-3.5 text-sm text-muted md:flex-row md:items-center">
+        <div className="flex flex-col justify-between gap-3 border-t border-black/[0.06] bg-slate-50 px-5 py-3.5 text-sm text-muted md:flex-row md:items-center">
           <span>{searchActive ? `Найдено ${total}` : `Показано ${firstShown}-${lastShown} из ${total}`}</span>
           {!searchActive && (
             <div className="flex items-center gap-2">
