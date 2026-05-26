@@ -557,23 +557,26 @@ export function AudioWaveformEditor({
       tabIndex={0}
       onKeyDown={handleEditorKeyDown}
       onPointerDownCapture={handleEditorPointerDownCapture}
-      className="max-w-full overflow-hidden rounded-[24px] border border-emerald-300/30 bg-slate-950 p-4 shadow-[0_18px_50px_rgba(15,23,42,0.22)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300/25"
+      className="max-w-full overflow-hidden rounded-[28px] border border-emerald-300/25 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.13),transparent_34%),#020617] p-4 shadow-[0_22px_70px_rgba(15,23,42,0.26),inset_0_1px_0_rgba(255,255,255,0.06)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300/25 md:p-5"
     >
-      <div className="mb-4 flex flex-col justify-between gap-2 md:flex-row md:items-end">
+      <div className="mb-4 flex flex-col justify-between gap-3 rounded-[22px] border border-white/10 bg-white/[0.045] p-4 md:flex-row md:items-end">
         <div>
-          <h3 className="text-xl font-bold tracking-[-0.03em] text-white">Редактор аудиофрагмента</h3>
-          <p className="mt-1 text-sm text-slate-300">
+          <div className="mb-2 inline-flex rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-100/80">
+            Точный таймлайн
+          </div>
+          <h3 className="text-2xl font-extrabold tracking-[-0.04em] text-white">Редактор аудиофрагмента</h3>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-300">
             Поставьте playhead на нужный момент и выберите длительность фрагмента. Пробел — Play/Pause.
           </p>
         </div>
-        <div className="rounded-full border border-white/10 bg-white/8 px-3 py-1.5 text-xs font-semibold text-slate-200">
+        <div className="rounded-full border border-white/10 bg-slate-900/80 px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
           {formatTime(currentTime)} / {duration ? formatTime(duration) : "..."}
         </div>
       </div>
 
-      <div className="relative max-w-full overflow-hidden rounded-2xl border border-emerald-300/20 bg-slate-900">
+      <div className="relative max-w-full overflow-hidden rounded-[24px] border border-emerald-300/20 bg-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
         {!ready && (
-          <div className="pointer-events-none absolute inset-x-4 top-1/2 z-20 -translate-y-1/2 rounded-2xl border border-emerald-300/20 bg-slate-950/88 px-4 py-3 text-center text-sm font-semibold text-slate-200 shadow-lg backdrop-blur">
+          <div className="pointer-events-none absolute inset-x-4 top-1/2 z-20 -translate-y-1/2 rounded-2xl border border-emerald-300/20 bg-slate-950/90 px-4 py-3 text-center text-sm font-semibold text-slate-200 shadow-lg backdrop-blur">
             Загружаем waveform...
           </div>
         )}
@@ -581,10 +584,10 @@ export function AudioWaveformEditor({
         <div ref={timelineViewportRef} className="overflow-hidden">
           <div
             ref={timelineRef}
-            className="relative min-w-full cursor-crosshair px-4 pb-8 pt-12"
+            className="relative min-w-full cursor-crosshair px-4 pb-9 pt-12"
             onClick={handleTimelineClick}
           >
-            <div className="pointer-events-none absolute inset-x-4 top-3 h-8 border-t border-emerald-300/15">
+            <div className="pointer-events-none absolute inset-x-4 top-3 h-8 rounded-t-xl border-t border-emerald-300/15 bg-gradient-to-b from-emerald-300/[0.035] to-transparent">
               {rulerTicks.map((tick) => (
                 <div
                   key={`${tick.time}-${tick.major ? "major" : "minor"}`}
@@ -606,7 +609,7 @@ export function AudioWaveformEditor({
                 </div>
               ))}
             </div>
-            <div ref={containerRef} className="relative z-10 overflow-hidden rounded-xl border border-emerald-300/15 bg-gradient-to-b from-emerald-950/70 to-slate-950" />
+            <div ref={containerRef} className="relative z-10 overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-b from-emerald-950/75 to-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]" />
             <div
               className="absolute bottom-8 top-12 z-20 cursor-grab rounded-xl border border-amber-200/90 bg-amber-300/24 shadow-[0_0_24px_rgba(251,191,36,0.28)] active:cursor-grabbing"
               style={{
@@ -665,12 +668,12 @@ export function AudioWaveformEditor({
         </div>
       </div>
 
-      {uploadStatus === "uploading" && <p className="mt-2 text-sm text-slate-300">Загрузка аудио в фоне...</p>}
-      {uploadStatus === "error" && <p className="mt-2 text-sm text-danger">{uploadError ?? "Не удалось загрузить аудио"}</p>}
-      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+      {uploadStatus === "uploading" && <p className="mt-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-sm text-cyan-100">Загрузка аудио в фоне...</p>}
+      {uploadStatus === "error" && <p className="mt-3 rounded-2xl border border-rose-300/25 bg-rose-500/10 px-3 py-2 text-sm text-rose-100">{uploadError ?? "Не удалось загрузить аудио"}</p>}
+      {error && <p className="mt-3 rounded-2xl border border-rose-300/25 bg-rose-500/10 px-3 py-2 text-sm text-rose-100">{error}</p>}
 
       <div className="mt-4 grid gap-3">
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/10 bg-white/[0.055] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <span className="px-2 text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Трек</span>
           <button
             type="button"
@@ -708,12 +711,12 @@ export function AudioWaveformEditor({
           >
             +0.5 сек
           </button>
-          <div className="ml-auto rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs font-semibold text-cyan-100">
+          <div className="ml-auto w-full rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs font-semibold tabular-nums text-cyan-100 sm:w-auto">
             Текущий момент: {formatTime(currentTime)}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] p-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/10 bg-white/[0.055] p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <span className="px-2 text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Фрагмент</span>
           {segmentDurations.map((durationOption) => (
             <button
@@ -728,8 +731,19 @@ export function AudioWaveformEditor({
               {durationOption.label}
             </button>
           ))}
-          <div className="ml-auto rounded-xl border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-xs font-semibold text-amber-100">
-            Фрагмент: {formatTime(start)} - {formatTime(end)} ({formatTime(selectedDuration)})
+          <div className="ml-auto grid w-full min-w-[240px] grid-cols-3 overflow-hidden rounded-xl border border-amber-300/30 bg-amber-300/10 text-xs font-semibold tabular-nums text-amber-100 sm:w-auto">
+            <span className="border-r border-amber-200/20 px-3 py-2">
+              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-100/55">Начало</span>
+              {formatTime(start)}
+            </span>
+            <span className="border-r border-amber-200/20 px-3 py-2">
+              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-100/55">Конец</span>
+              {formatTime(end)}
+            </span>
+            <span className="px-3 py-2">
+              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-100/55">Длина</span>
+              {formatTime(selectedDuration)}
+            </span>
           </div>
         </div>
 
