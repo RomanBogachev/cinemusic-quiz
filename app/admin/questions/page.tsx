@@ -41,10 +41,10 @@ export default async function AdminQuestionsPage() {
   return (
     <AdminLayout>
       <CinemaBackground />
-      <div className="mb-5">
+      <div className="mb-6 rounded-[28px] border border-black/[0.06] bg-white/70 p-5 shadow-soft backdrop-blur md:p-6">
         <div>
           <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-foreground">Вопросы</h1>
-          <p className="mt-1 text-sm text-muted">Выберите тип вопроса, затем тему и добавьте медиа-вопрос.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Выберите тип вопроса, затем тему и добавьте медиа-вопрос.</p>
         </div>
       </div>
       <QuestionsFlow categories={serializedCategories} topics={serializedTopics} existingAnswerCandidates={existingAnswerCandidates} />

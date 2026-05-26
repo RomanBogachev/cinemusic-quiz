@@ -84,7 +84,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
 
   return (
     <div className="grid gap-6">
-      <section className="grid gap-3">
+      <section className="grid gap-3 rounded-[28px] border border-black/[0.06] bg-white/70 p-4 shadow-soft backdrop-blur md:p-5">
         <div>
           <h2 className="text-xl font-bold tracking-[-0.03em] text-foreground">1. Выберите тип вопроса</h2>
           <p className="mt-1 text-sm text-muted">Тип медиа будет зафиксирован по выбранной категории.</p>
@@ -97,7 +97,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
               <button
                 key={category.id}
                 type="button"
-                className={`apple-card border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-floating focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 ${getCategoryCardClassName(category.type)} ${selected ? "ring-4 ring-primary/20" : ""}`}
+                className={`apple-card border p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-floating focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 ${getCategoryCardClassName(category.type)} ${selected ? "ring-4 ring-primary/25 shadow-floating" : ""}`}
                 onClick={() => selectCategory(category.type)}
               >
                 <div className={`mb-4 inline-flex h-11 w-11 items-center justify-center rounded-2xl border ${getCategoryBadgeClassName(category.type)}`}>
@@ -114,7 +114,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
       </section>
 
       {selectedCategory && (
-        <section ref={topicStepRef} className="grid scroll-mt-28 gap-3">
+        <section ref={topicStepRef} className="grid scroll-mt-28 gap-3 rounded-[28px] border border-black/[0.06] bg-white/70 p-4 shadow-soft backdrop-blur md:p-5">
           <div className="flex flex-col justify-between gap-2 md:flex-row md:items-end">
             <div>
               <h2 className="text-xl font-bold tracking-[-0.03em] text-foreground">2. Выберите тему</h2>
@@ -141,7 +141,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
                   <button
                     key={topic.id}
                     type="button"
-                    className={`apple-card flex gap-3 border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-floating focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 ${getCategoryCardClassName(topic.quizType.type)} ${selected ? "ring-4 ring-primary/20" : ""}`}
+                    className={`apple-card flex gap-3 border p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-floating focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 ${getCategoryCardClassName(topic.quizType.type)} ${selected ? "ring-4 ring-primary/25 shadow-floating" : ""}`}
                     onClick={() => selectTopic(topic.id)}
                   >
                     {topic.coverImage ? (

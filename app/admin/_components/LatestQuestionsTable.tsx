@@ -41,7 +41,7 @@ type QuestionsTableProps = {
 function MediaPlaceholder({ mediaType }: { mediaType: string }) {
   const Icon = mediaType === "video" ? Video : mediaType === "audio" ? Music : mediaType === "image" ? ImageIcon : FileQuestion;
   return (
-    <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-black/[0.06] bg-black/[0.035] text-muted">
+    <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-black/[0.06] bg-black/[0.035] text-muted shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]">
       <Icon size={18} />
     </div>
   );
@@ -116,7 +116,7 @@ export function QuestionsTable({ title = "Последние добавленн�
   return (
     <section className={showHeader ? "mt-6" : "mt-0"}>
       {showHeader && (
-        <div className="mb-3 flex flex-col justify-between gap-2 md:flex-row md:items-end">
+        <div className="mb-3 flex flex-col justify-between gap-3 rounded-[24px] border border-black/[0.06] bg-white/70 p-4 shadow-soft backdrop-blur md:flex-row md:items-end">
           <div>
             <h2 className="text-2xl font-bold tracking-[-0.03em] text-foreground">{title}</h2>
             {description && <p className="mt-1 text-sm text-muted">{description}</p>}
@@ -125,10 +125,10 @@ export function QuestionsTable({ title = "Последние добавленн�
             </p>
           </div>
           <div className="flex flex-col gap-2 md:items-end">
-            <label className="block w-full md:w-72">
+            <label className="block w-full md:w-80">
               <span className="sr-only">Поиск вопросов</span>
               <input
-                className="input h-10 text-sm"
+                className="input h-11 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.72)]"
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -145,39 +145,39 @@ export function QuestionsTable({ title = "Последние добавленн�
       <div className="apple-card overflow-hidden p-0">
         <div className="overflow-x-auto">
           <table className="min-w-[760px] w-full border-collapse text-left text-sm">
-            <thead className="border-b border-black/[0.06] bg-black/[0.025] text-[11px] uppercase tracking-[0.1em] text-muted">
+            <thead className="border-b border-black/[0.06] bg-black/[0.035] text-[11px] uppercase tracking-[0.1em] text-muted">
               <tr>
-                <th className="px-4 py-3 font-bold">Preview</th>
-                <th className="px-4 py-3 font-bold">Ответ</th>
-                <th className="px-4 py-3 font-bold">Тема</th>
-                <th className="px-4 py-3 font-bold">Категория</th>
-                <th className="px-4 py-3 text-right font-bold">Управление</th>
+                <th className="px-5 py-3.5 font-bold">Preview</th>
+                <th className="px-5 py-3.5 font-bold">Ответ</th>
+                <th className="px-5 py-3.5 font-bold">Тема</th>
+                <th className="px-5 py-3.5 font-bold">Категория</th>
+                <th className="px-5 py-3.5 text-right font-bold">Управление</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-black/[0.06]">
               {loading && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted">Загружаем вопросы...</td>
+                  <td colSpan={5} className="px-5 py-10 text-center text-muted">Загружаем вопросы...</td>
                 </tr>
               )}
               {!loading && error && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-danger">{error}</td>
+                  <td colSpan={5} className="px-5 py-10 text-center text-danger">{error}</td>
                 </tr>
               )}
               {!loading && !error && !searchActive && data?.items.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted">Пока нет добавленных вопросов</td>
+                  <td colSpan={5} className="px-5 py-10 text-center text-muted">Пока нет добавленных вопросов</td>
                 </tr>
               )}
               {!loading && !error && (searchActive || (data?.items.length ?? 0) > 0) && visibleItems.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted">Ничего не найдено</td>
+                  <td colSpan={5} className="px-5 py-10 text-center text-muted">Ничего не найдено</td>
                 </tr>
               )}
               {!loading && !error && visibleItems.map((question) => (
-                <tr key={question.id} className="transition hover:bg-primary/[0.04]">
-                  <td className="px-4 py-2.5">
+                <tr key={question.id} className="transition hover:bg-primary/[0.045]">
+                  <td className="px-5 py-3">
                     {question.mediaType === "image" && question.mediaFilePath ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={question.mediaFilePath} alt="" className="h-12 w-12 rounded-xl object-cover shadow-soft" />
@@ -185,19 +185,19 @@ export function QuestionsTable({ title = "Последние добавленн�
                       <MediaPlaceholder mediaType={question.mediaType} />
                     )}
                   </td>
-                  <td className="px-4 py-2.5 font-semibold text-foreground">{question.answer || "Без названия"}</td>
-                  <td className="px-4 py-2.5 text-muted">{question.topicCard.title}</td>
-                  <td className="px-4 py-2.5">
+                  <td className="px-5 py-3 font-semibold text-foreground">{question.answer || "Без названия"}</td>
+                  <td className="px-5 py-3 text-muted">{question.topicCard.title}</td>
+                  <td className="px-5 py-3">
                     <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${getCategoryBadgeClassName(question.topicCard.quizType.type)}`}>
                       {getCategoryDisplayName(question.topicCard.quizType.type)}
                     </span>
                   </td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex justify-end gap-2">
-                      <Link href={`/admin/questions/${question.id}/preview`} title="Просмотр" aria-label="Просмотр" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-primary transition hover:bg-primary/10">
+                  <td className="px-5 py-3">
+                    <div className="flex justify-end gap-1.5">
+                      <Link href={`/admin/questions/${question.id}/preview`} title="Просмотр" aria-label="Просмотр" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-primary transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15">
                         <Eye size={18} />
                       </Link>
-                      <Link href={`/admin/questions/${question.id}`} title="Редактировать" aria-label="Редактировать" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-warning transition hover:bg-warning/10">
+                      <Link href={`/admin/questions/${question.id}`} title="Редактировать" aria-label="Редактировать" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-warning transition hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-warning/15">
                         <Pencil size={18} />
                       </Link>
                       <button
@@ -206,7 +206,7 @@ export function QuestionsTable({ title = "Последние добавленн�
                         aria-label="Удалить"
                         disabled={deletingId === question.id}
                         onClick={() => void deleteQuestion(question.id)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-danger transition hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-danger transition hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-danger/15 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 size={18} />
                       </button>
@@ -217,18 +217,18 @@ export function QuestionsTable({ title = "Последние добавленн�
             </tbody>
           </table>
         </div>
-        <div className="flex flex-col justify-between gap-3 border-t border-black/[0.06] px-4 py-3 text-sm text-muted md:flex-row md:items-center">
+        <div className="flex flex-col justify-between gap-3 border-t border-black/[0.06] bg-black/[0.015] px-5 py-3.5 text-sm text-muted md:flex-row md:items-center">
           <span>{searchActive ? `Найдено ${total}` : `Показано ${firstShown}-${lastShown} из ${total}`}</span>
           {!searchActive && (
-          <div className="flex items-center gap-2">
-            <button type="button" className="btn btn-ghost" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>
-              Назад
-            </button>
-            <span className="px-2 font-semibold">Страница {page} из {totalPages}</span>
-            <button type="button" className="btn btn-ghost" disabled={page >= totalPages || loading} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>
-              Вперёд
-            </button>
-          </div>
+            <div className="flex items-center gap-2">
+              <button type="button" className="btn btn-ghost disabled:cursor-not-allowed disabled:opacity-45" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>
+                Назад
+              </button>
+              <span className="px-2 font-semibold">Страница {page} из {totalPages}</span>
+              <button type="button" className="btn btn-ghost disabled:cursor-not-allowed disabled:opacity-45" disabled={page >= totalPages || loading} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>
+                Вперёд
+              </button>
+            </div>
           )}
         </div>
       </div>
