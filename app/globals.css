@@ -203,6 +203,92 @@ textarea {
     linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.58) 100%);
 }
 
+.home-atmosphere {
+  contain: layout paint style;
+}
+
+.home-atmosphere-haze {
+  position: absolute;
+  width: 42rem;
+  height: 42rem;
+  border-radius: 999px;
+  opacity: 0.22;
+  filter: blur(40px);
+  will-change: transform, opacity;
+  animation: home-haze-drift 34s ease-in-out infinite alternate;
+}
+
+.home-atmosphere-haze-left {
+  left: -18rem;
+  top: 18%;
+  background: radial-gradient(circle, rgba(255, 214, 138, 0.24), rgba(255, 214, 138, 0) 62%);
+}
+
+.home-atmosphere-haze-right {
+  right: -16rem;
+  top: 8%;
+  background: radial-gradient(circle, rgba(120, 190, 255, 0.18), rgba(120, 190, 255, 0) 64%);
+  animation-delay: -10s;
+}
+
+.home-atmosphere-haze-center {
+  bottom: -22rem;
+  left: 28%;
+  background: radial-gradient(circle, rgba(255, 244, 210, 0.16), rgba(255, 244, 210, 0) 62%);
+  animation-delay: -18s;
+}
+
+.home-atmosphere-particle {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 999px;
+  background: rgba(255, 239, 202, var(--opacity));
+  box-shadow: 0 0 10px rgba(255, 220, 160, 0.18);
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  animation: home-particle-drift var(--duration) linear infinite;
+  animation-delay: var(--delay);
+}
+
+@keyframes home-particle-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(34px, -90px, 0);
+  }
+}
+
+@keyframes home-haze-drift {
+  from {
+    transform: translate3d(-1.5rem, 0, 0) scale(1);
+    opacity: 0.16;
+  }
+  to {
+    transform: translate3d(1.5rem, -1rem, 0) scale(1.06);
+    opacity: 0.26;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-atmosphere-haze,
+  .home-atmosphere-particle {
+    animation: none;
+  }
+
+  .home-atmosphere-particle {
+    opacity: 0.28;
+  }
+}
+
 .reactEasyCrop_Container {
   position: absolute;
   inset: 0;
