@@ -1,20 +1,28 @@
 import type { CSSProperties } from "react";
 
 const particles = [
-  ["9%", "18%", "16s", "0s", "2px", "0.36"],
-  ["17%", "68%", "22s", "-8s", "1px", "0.28"],
-  ["24%", "36%", "19s", "-3s", "2px", "0.34"],
-  ["31%", "82%", "27s", "-11s", "3px", "0.22"],
-  ["42%", "22%", "21s", "-5s", "1px", "0.30"],
-  ["49%", "58%", "18s", "-9s", "2px", "0.38"],
-  ["57%", "14%", "25s", "-2s", "2px", "0.24"],
-  ["63%", "74%", "20s", "-13s", "1px", "0.32"],
-  ["71%", "32%", "28s", "-6s", "3px", "0.20"],
-  ["78%", "64%", "17s", "-10s", "2px", "0.34"],
-  ["84%", "20%", "24s", "-4s", "1px", "0.30"],
-  ["90%", "78%", "26s", "-15s", "2px", "0.26"],
-  ["36%", "48%", "23s", "-7s", "1px", "0.28"],
-  ["68%", "50%", "19s", "-12s", "2px", "0.33"]
+  ["8%", "22%", "18s", "0s", "3px", "0.62"],
+  ["14%", "70%", "24s", "-8s", "2px", "0.46"],
+  ["21%", "38%", "19s", "-3s", "3px", "0.58"],
+  ["29%", "82%", "28s", "-11s", "4px", "0.38"],
+  ["37%", "18%", "23s", "-5s", "2px", "0.48"],
+  ["45%", "56%", "18s", "-9s", "3px", "0.68"],
+  ["52%", "28%", "26s", "-2s", "2px", "0.46"],
+  ["58%", "76%", "21s", "-13s", "2px", "0.54"],
+  ["64%", "18%", "30s", "-6s", "4px", "0.36"],
+  ["70%", "42%", "20s", "-10s", "3px", "0.60"],
+  ["76%", "68%", "17s", "-4s", "2px", "0.56"],
+  ["82%", "26%", "25s", "-12s", "3px", "0.52"],
+  ["88%", "78%", "29s", "-15s", "3px", "0.42"],
+  ["93%", "46%", "22s", "-7s", "2px", "0.50"],
+  ["34%", "50%", "24s", "-14s", "2px", "0.48"],
+  ["48%", "34%", "27s", "-18s", "4px", "0.34"],
+  ["56%", "62%", "16s", "-6s", "2px", "0.66"],
+  ["67%", "56%", "23s", "-16s", "3px", "0.58"],
+  ["73%", "12%", "31s", "-20s", "2px", "0.40"],
+  ["86%", "58%", "19s", "-9s", "4px", "0.44"],
+  ["18%", "48%", "32s", "-22s", "2px", "0.42"],
+  ["39%", "74%", "21s", "-17s", "3px", "0.50"]
 ];
 
 function particleStyle([x, y, duration, delay, size, opacity]: string[]): CSSProperties {
@@ -30,7 +38,7 @@ function particleStyle([x, y, duration, delay, size, opacity]: string[]): CSSPro
 
 export function HomeAtmosphere() {
   return (
-    <div aria-hidden="true" className="home-atmosphere pointer-events-none fixed inset-0 z-[1] overflow-hidden">
+    <div aria-hidden="true" className="home-atmosphere pointer-events-none fixed inset-0 z-[2] overflow-hidden">
       <div className="home-atmosphere-haze home-atmosphere-haze-left" />
       <div className="home-atmosphere-haze home-atmosphere-haze-right" />
       <div className="home-atmosphere-haze home-atmosphere-haze-center" />

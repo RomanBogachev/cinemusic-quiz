@@ -209,32 +209,32 @@ textarea {
 
 .home-atmosphere-haze {
   position: absolute;
-  width: 42rem;
-  height: 42rem;
+  width: 48rem;
+  height: 48rem;
   border-radius: 999px;
-  opacity: 0.22;
-  filter: blur(40px);
+  opacity: 0.3;
+  filter: blur(38px);
   will-change: transform, opacity;
-  animation: home-haze-drift 34s ease-in-out infinite alternate;
+  animation: home-haze-drift 36s ease-in-out infinite alternate;
 }
 
 .home-atmosphere-haze-left {
-  left: -18rem;
-  top: 18%;
-  background: radial-gradient(circle, rgba(255, 214, 138, 0.24), rgba(255, 214, 138, 0) 62%);
+  left: -16rem;
+  top: 14%;
+  background: radial-gradient(circle, rgba(255, 214, 138, 0.34), rgba(255, 214, 138, 0) 64%);
 }
 
 .home-atmosphere-haze-right {
-  right: -16rem;
-  top: 8%;
-  background: radial-gradient(circle, rgba(120, 190, 255, 0.18), rgba(120, 190, 255, 0) 64%);
+  right: -12rem;
+  top: 6%;
+  background: radial-gradient(circle, rgba(120, 190, 255, 0.25), rgba(120, 190, 255, 0) 66%);
   animation-delay: -10s;
 }
 
 .home-atmosphere-haze-center {
-  bottom: -22rem;
-  left: 28%;
-  background: radial-gradient(circle, rgba(255, 244, 210, 0.16), rgba(255, 244, 210, 0) 62%);
+  bottom: -20rem;
+  left: 34%;
+  background: radial-gradient(circle, rgba(255, 244, 210, 0.25), rgba(255, 244, 210, 0) 64%);
   animation-delay: -18s;
 }
 
@@ -246,7 +246,7 @@ textarea {
   height: var(--size);
   border-radius: 999px;
   background: rgba(255, 239, 202, var(--opacity));
-  box-shadow: 0 0 10px rgba(255, 220, 160, 0.18);
+  box-shadow: 0 0 12px rgba(255, 220, 160, 0.34);
   transform: translate3d(0, 0, 0);
   will-change: transform, opacity;
   animation: home-particle-drift var(--duration) linear infinite;
@@ -285,7 +285,7 @@ textarea {
   }
 
   .home-atmosphere-particle {
-    opacity: 0.28;
+    opacity: 0.5;
   }
 }
 
