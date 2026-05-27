@@ -55,6 +55,11 @@ function secondsToPercent(seconds: number, duration: number) {
   return clamp((seconds / duration) * 100, 0, 100);
 }
 
+function secondsToViewportPercent(seconds: number, viewportStart: number, viewportDuration: number) {
+  if (!viewportDuration) return 0;
+  return clamp(((seconds - viewportStart) / viewportDuration) * 100, 0, 100);
+}
+
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "00:00:00";
   const safeSeconds = Math.max(0, Math.floor(seconds));
@@ -329,10 +334,31 @@ export function VideoTrimmer({
   const viewportEnd = duration > 0 ? clamp(viewportStart + viewportDuration, 0, duration) : 0;
   const viewportStartPercent = duration > 0 ? secondsToPercent(viewportStart, duration) : 0;
   const viewportWidthPercent = duration > 0 ? secondsToPercent(viewportDuration, duration) : 100;
-  const zoomSelectionStartPercent = timelineZoomSelection && duration > 0 ? secondsToPercent(timelineZoomSelection.start, duration) : 0;
-  const zoomSelectionWidthPercent = timelineZoomSelection && duration > 0 ? secondsToPercent(timelineZoomSelection.end - timelineZoomSelection.start, duration) : 0;
-  const rulerWidth = Math.max(0, timelineViewportWidth * zoomLevel - timelinePadding * 2);
-  const rulerTicks = useMemo(() => buildRulerTicks(duration, rulerWidth), [duration, rulerWidth]);
+  const viewportSelectionStart = clamp(start, viewportStart, viewportEnd);
+  const viewportSelectionEnd = clamp(end, viewportStart, viewportEnd);
+  const viewportSelectionVisible = end > viewportStart && start < viewportEnd && viewportSelectionEnd > viewportSelectionStart;
+  const viewportLeftPercent = secondsToViewportPercent(viewportSelectionStart, viewportStart, viewportDuration);
+  const viewportWidthSelectionPercent = secondsToViewportPercent(viewportSelectionEnd, viewportStart, viewportDuration) - viewportLeftPercent;
+  const viewportPlayheadVisible = currentTime >= viewportStart && currentTime <= viewportEnd;
+  const viewportPlayheadPercent = secondsToViewportPercent(currentTime, viewportStart, viewportDuration);
+  const zoomSelectionStartPercent = timelineZoomSelection && duration > 0 ? secondsToViewportPercent(timelineZoomSelection.start, viewportStart, viewportDuration) : 0;
+  const zoomSelectionWidthPercent = timelineZoomSelection && duration > 0 ? secondsToViewportPercent(timelineZoomSelection.end, viewportStart, viewportDuration) - zoomSelectionStartPercent : 0;
+  const rulerWidth = Math.max(0, timelineViewportWidth - timelinePadding * 2);
+  const rulerTicks = useMemo(() => buildRulerTicks(viewportDuration, rulerWidth), [viewportDuration, rulerWidth]);
+  const visibleThumbnailTiles = useMemo(() => {
+    const tileCount = clamp(Math.ceil((timelineViewportWidth || 720) / 96), 6, 18);
+    const fallbackCount = Math.max(DEFAULT_THUMBNAIL_COUNT, Math.round(tileCount));
+    return Array.from({ length: Math.round(tileCount) }, (_, index) => {
+      const tileStart = viewportStart + (viewportDuration * index) / tileCount;
+      const tileEnd = viewportStart + (viewportDuration * (index + 1)) / tileCount;
+      const midpoint = (tileStart + tileEnd) / 2;
+      const thumbnail = thumbnails.reduce<VideoThumbnail | null>((nearest, candidate) => {
+        if (!nearest) return candidate;
+        return Math.abs(candidate.time - midpoint) < Math.abs(nearest.time - midpoint) ? candidate : nearest;
+      }, null);
+      return { index, thumbnail, opacity: 0.45 + (index % 4) * 0.12 };
+    }).slice(0, fallbackCount);
+  }, [thumbnails, timelineViewportWidth, viewportDuration, viewportStart]);
 
   const stopRaf = useCallback(() => {
     if (rafRef.current) {
@@ -403,8 +429,9 @@ export function VideoTrimmer({
     if (!rect || !duration) return 0;
     const trackLeft = rect.left + timelinePadding;
     const trackWidth = Math.max(1, rect.width - timelinePadding * 2);
-    return clamp(((clientX - trackLeft) / trackWidth) * duration, 0, duration);
-  }, [duration]);
+    const relativeX = clamp(clientX - trackLeft, 0, trackWidth);
+    return clamp(viewportStart + (relativeX / trackWidth) * viewportDuration, 0, duration);
+  }, [duration, viewportDuration, viewportStart]);
 
   const pause = useCallback(() => {
     const video = videoRef.current;
@@ -861,11 +888,6 @@ export function VideoTrimmer({
           <div
             ref={timelineRef}
             className="relative h-[118px] min-w-full touch-none md:h-[128px]"
-            style={{
-              width: `${zoomLevel * 100}%`,
-              transform: `translate3d(-${viewportStartPercent}%, 0, 0)`,
-              transition: "transform 180ms ease, width 180ms ease"
-            }}
             onPointerDownCapture={handleTimelinePointerDown}
             onPointerMove={handleTimelinePointerMove}
             onPointerUp={handleTimelinePointerUp}
@@ -876,7 +898,7 @@ export function VideoTrimmer({
                 <div
                   key={`${tick.time}-${tick.major ? "major" : "minor"}`}
                   className="absolute bottom-0 top-0"
-                  style={{ left: `${secondsToPercent(tick.time, duration)}%` }}
+                  style={{ left: `${secondsToPercent(tick.time, viewportDuration)}%` }}
                 >
                   <span
                     className={
@@ -887,65 +909,75 @@ export function VideoTrimmer({
                   />
                   {tick.label && (
                     <span className="absolute left-1 top-0.5 whitespace-nowrap text-[10px] font-semibold tabular-nums text-white/70">
-                      {formatRulerTime(tick.time)}
+                      {formatRulerTime(viewportStart + tick.time)}
                     </span>
                   )}
                 </div>
               ))}
             </div>
-            <div className="absolute inset-x-0 bottom-3 top-8 grid border-y border-white/10" style={{ gridTemplateColumns: `repeat(${Math.max(thumbnails.length, DEFAULT_THUMBNAIL_COUNT)}, minmax(0, 1fr))` }}>
-              {thumbnails.length > 0 ? thumbnails.map((thumbnail, index) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={`${thumbnail.time}-${index}`} src={thumbnail.url} alt="" className="h-full w-full object-cover opacity-80" />
-              )) : Array.from({ length: DEFAULT_THUMBNAIL_COUNT }).map((_, index) => (
-              <div
-                key={index}
-                className="h-full border-r border-white/5 bg-[linear-gradient(135deg,rgba(255,255,255,0.14),rgba(255,255,255,0.03))]"
-                style={{ opacity: 0.45 + (index % 4) * 0.12 }}
-              />
+            <div className="absolute inset-x-0 bottom-3 top-8 grid border-y border-white/10" style={{ gridTemplateColumns: `repeat(${visibleThumbnailTiles.length}, minmax(72px, 1fr))` }}>
+              {visibleThumbnailTiles.map((tile) => (
+                tile.thumbnail ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={`${tile.thumbnail.time}-${tile.index}`} src={tile.thumbnail.url} alt="" className="h-full w-full object-cover opacity-80" />
+                ) : (
+                  <div
+                    key={tile.index}
+                    className="h-full border-r border-white/5 bg-[linear-gradient(135deg,rgba(255,255,255,0.14),rgba(255,255,255,0.03))]"
+                    style={{ opacity: tile.opacity }}
+                  />
+                )
               ))}
             </div>
 
-            <div className="absolute bottom-3 left-0 top-8 z-10 bg-black/62" style={{ width: `${leftPercent}%` }} />
-            <div className="absolute bottom-3 top-8 z-10 bg-black/62" style={{ left: `${rightPercent}%`, right: 0 }} />
-            <div
-              data-video-timeline-handle
-              className="absolute bottom-3 top-8 z-20 cursor-grab rounded-sm border-l border-r border-cyan-100/80 bg-cyan-300/[0.14] shadow-[inset_0_0_0_1px_rgba(103,232,249,0.08),0_0_18px_rgba(103,232,249,0.16)] active:cursor-grabbing"
-              style={{ left: `${leftPercent}%`, width: `${widthPercent}%` }}
-              onPointerDown={(event) => startDrag("range", event)}
-              onPointerMove={updateDrag}
-              onPointerUp={finishDrag}
-              onPointerCancel={finishDrag}
-              aria-label="Выбранный диапазон"
-            />
-            <button
-              type="button"
-              data-video-timeline-handle
-              className="group absolute bottom-3 top-8 z-30 w-10 -translate-x-1/2 cursor-ew-resize bg-transparent outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/35"
-              style={{ left: `${leftPercent}%` }}
-              onPointerDown={(event) => startDrag("start", event)}
-              onPointerMove={updateDrag}
-              onPointerUp={finishDrag}
-              onPointerCancel={finishDrag}
-              aria-label="Начало фрагмента"
-            >
-              <span className="absolute inset-y-0 left-1/2 w-1.5 -translate-x-1/2 rounded-md border border-cyan-100 bg-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.72)] transition group-hover:w-2" />
-              <span className="absolute left-1/2 top-1/2 h-7 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/35" />
-            </button>
-            <button
-              type="button"
-              data-video-timeline-handle
-              className="group absolute bottom-3 top-8 z-30 w-10 -translate-x-1/2 cursor-ew-resize bg-transparent outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/35"
-              style={{ left: `${rightPercent}%` }}
-              onPointerDown={(event) => startDrag("end", event)}
-              onPointerMove={updateDrag}
-              onPointerUp={finishDrag}
-              onPointerCancel={finishDrag}
-              aria-label="Конец фрагмента"
-            >
-              <span className="absolute inset-y-0 left-1/2 w-1.5 -translate-x-1/2 rounded-md border border-cyan-100 bg-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.72)] transition group-hover:w-2" />
-              <span className="absolute left-1/2 top-1/2 h-7 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/35" />
-            </button>
+            {viewportSelectionVisible && (
+              <>
+                <div className="absolute bottom-3 left-0 top-8 z-10 bg-black/62" style={{ width: `${viewportLeftPercent}%` }} />
+                <div className="absolute bottom-3 top-8 z-10 bg-black/62" style={{ left: `${viewportLeftPercent + viewportWidthSelectionPercent}%`, right: 0 }} />
+                <div
+                  data-video-timeline-handle
+                  className="absolute bottom-3 top-8 z-20 cursor-grab rounded-sm border-l border-r border-cyan-100/80 bg-cyan-300/[0.14] shadow-[inset_0_0_0_1px_rgba(103,232,249,0.08),0_0_18px_rgba(103,232,249,0.16)] active:cursor-grabbing"
+                  style={{ left: `${viewportLeftPercent}%`, width: `${viewportWidthSelectionPercent}%` }}
+                  onPointerDown={(event) => startDrag("range", event)}
+                  onPointerMove={updateDrag}
+                  onPointerUp={finishDrag}
+                  onPointerCancel={finishDrag}
+                  aria-label="Выбранный диапазон"
+                />
+              </>
+            )}
+            {start >= viewportStart && start <= viewportEnd && (
+              <button
+                type="button"
+                data-video-timeline-handle
+                className="group absolute bottom-3 top-8 z-30 w-10 -translate-x-1/2 cursor-ew-resize bg-transparent outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/35"
+                style={{ left: `${secondsToViewportPercent(start, viewportStart, viewportDuration)}%` }}
+                onPointerDown={(event) => startDrag("start", event)}
+                onPointerMove={updateDrag}
+                onPointerUp={finishDrag}
+                onPointerCancel={finishDrag}
+                aria-label="Начало фрагмента"
+              >
+                <span className="absolute inset-y-0 left-1/2 w-1.5 -translate-x-1/2 rounded-md border border-cyan-100 bg-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.72)] transition group-hover:w-2" />
+                <span className="absolute left-1/2 top-1/2 h-7 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/35" />
+              </button>
+            )}
+            {end >= viewportStart && end <= viewportEnd && (
+              <button
+                type="button"
+                data-video-timeline-handle
+                className="group absolute bottom-3 top-8 z-30 w-10 -translate-x-1/2 cursor-ew-resize bg-transparent outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/35"
+                style={{ left: `${secondsToViewportPercent(end, viewportStart, viewportDuration)}%` }}
+                onPointerDown={(event) => startDrag("end", event)}
+                onPointerMove={updateDrag}
+                onPointerUp={finishDrag}
+                onPointerCancel={finishDrag}
+                aria-label="Конец фрагмента"
+              >
+                <span className="absolute inset-y-0 left-1/2 w-1.5 -translate-x-1/2 rounded-md border border-cyan-100 bg-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.72)] transition group-hover:w-2" />
+                <span className="absolute left-1/2 top-1/2 h-7 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/35" />
+              </button>
+            )}
             {timelineZoomSelection && zoomSelectionWidthPercent > 0 && (
               <div
                 className="pointer-events-none absolute bottom-3 top-8 z-[35] rounded-sm border-l border-r border-sky-100/85 bg-sky-300/[0.18] shadow-[inset_0_0_0_1px_rgba(186,230,253,0.16),0_0_22px_rgba(56,189,248,0.18)]"
@@ -953,18 +985,22 @@ export function VideoTrimmer({
                 aria-hidden="true"
               />
             )}
-            <div className="absolute inset-y-0 z-40 w-px bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)]" style={{ left: `${playheadPercent}%` }} />
-            <button
-              type="button"
-              data-video-timeline-handle
-              className="absolute bottom-1 z-50 h-5 w-5 -translate-x-1/2 cursor-grab rounded-full border-2 border-white bg-rose-500 shadow-[0_0_16px_rgba(251,113,133,0.85)] transition hover:scale-110 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-300/35"
-              style={{ left: `${playheadPercent}%` }}
-              onPointerDown={(event) => startDrag("playhead", event)}
-              onPointerMove={updateDrag}
-              onPointerUp={finishDrag}
-              onPointerCancel={finishDrag}
-              aria-label="Переместить playhead"
-            />
+            {viewportPlayheadVisible && (
+              <>
+                <div className="absolute inset-y-0 z-40 w-px bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)]" style={{ left: `${viewportPlayheadPercent}%` }} />
+                <button
+                  type="button"
+                  data-video-timeline-handle
+                  className="absolute bottom-1 z-50 h-5 w-5 -translate-x-1/2 cursor-grab rounded-full border-2 border-white bg-rose-500 shadow-[0_0_16px_rgba(251,113,133,0.85)] transition hover:scale-110 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-300/35"
+                  style={{ left: `${viewportPlayheadPercent}%` }}
+                  onPointerDown={(event) => startDrag("playhead", event)}
+                  onPointerMove={updateDrag}
+                  onPointerUp={finishDrag}
+                  onPointerCancel={finishDrag}
+                  aria-label="Переместить playhead"
+                />
+              </>
+            )}
           </div>
         </div>
 
