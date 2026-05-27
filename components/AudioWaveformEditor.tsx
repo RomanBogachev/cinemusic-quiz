@@ -53,6 +53,7 @@ const segmentDurations = [
 const minSegmentDuration = 0.1;
 const regionColor = "rgba(251, 191, 36, 0)";
 const timelinePadding = 16;
+const zoomLevels = [1, 2, 4, 8] as const;
 
 function formatTime(value: number) {
   const safeValue = Math.max(0, value);
@@ -142,6 +143,7 @@ export function AudioWaveformEditor({
 }: AudioWaveformEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const overviewRef = useRef<HTMLButtonElement>(null);
   const timelineViewportRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const waveRef = useRef<WaveSurfer | null>(null);
@@ -168,6 +170,8 @@ export function AudioWaveformEditor({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [timelineViewportWidth, setTimelineViewportWidth] = useState(0);
+  const [zoomLevel, setZoomLevel] = useState<(typeof zoomLevels)[number]>(1);
+  const [viewportStart, setViewportStart] = useState(0);
 
   const selectedDuration = useMemo(() => Math.max(0, end - start), [end, start]);
   selectedDurationRef.current = selectedDuration;
@@ -176,7 +180,11 @@ export function AudioWaveformEditor({
   const playheadPercent = duration > 0 ? clamp((currentTime / duration) * 100, 0, 100) : 0;
   const segmentStartPercent = duration > 0 ? clamp((start / duration) * 100, 0, 100) : 0;
   const segmentWidthPercent = duration > 0 ? clamp((selectedDuration / duration) * 100, 0, 100) : 0;
-  const rulerWidth = Math.max(0, timelineViewportWidth - timelinePadding * 2);
+  const viewportDuration = duration > 0 ? duration / zoomLevel : 0;
+  const viewportEnd = duration > 0 ? clamp(viewportStart + viewportDuration, 0, duration) : 0;
+  const viewportStartPercent = duration > 0 ? clamp((viewportStart / duration) * 100, 0, 100) : 0;
+  const viewportWidthPercent = duration > 0 ? clamp((viewportDuration / duration) * 100, 0, 100) : 100;
+  const rulerWidth = Math.max(0, timelineViewportWidth * zoomLevel - timelinePadding * 2);
   const rulerTicks = useMemo(() => buildRulerTicks(duration, rulerWidth), [duration, rulerWidth]);
 
   useEffect(() => {
@@ -195,6 +203,16 @@ export function AudioWaveformEditor({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (duration <= 0) {
+      setViewportStart(0);
+      return;
+    }
+
+    const maxViewportStart = Math.max(0, duration - viewportDuration);
+    setViewportStart((previous) => clamp(previous, 0, maxViewportStart));
+  }, [duration, viewportDuration]);
 
   initialStartRef.current = initialStart ?? 0;
   initialEndRef.current = initialEnd;
@@ -325,6 +343,8 @@ export function AudioWaveformEditor({
       durationRef.current = fileDuration;
       setDuration(fileDuration);
       setReady(true);
+      setZoomLevel(1);
+      setViewportStart(0);
       currentTimeRef.current = safeStart;
       setCurrentTime(safeStart);
       wave.setTime(safeStart);
@@ -447,6 +467,52 @@ export function AudioWaveformEditor({
     hasSelectedSegmentRef.current = true;
     syncRange(nextStart, nextEnd);
     await playSegment(nextStart, nextEnd);
+  }
+
+  function centerViewportAt(time: number, nextZoomLevel = zoomLevel) {
+    const fileDuration = durationRef.current;
+    if (fileDuration <= 0) return;
+    const nextViewportDuration = fileDuration / nextZoomLevel;
+    const maxViewportStart = Math.max(0, fileDuration - nextViewportDuration);
+    setViewportStart(clamp(time - nextViewportDuration / 2, 0, maxViewportStart));
+  }
+
+  function changeZoom(direction: "in" | "out") {
+    const currentIndex = zoomLevels.indexOf(zoomLevel);
+    const nextIndex = direction === "in"
+      ? Math.min(zoomLevels.length - 1, currentIndex + 1)
+      : Math.max(0, currentIndex - 1);
+    const nextZoomLevel = zoomLevels[nextIndex];
+    if (!nextZoomLevel || nextZoomLevel === zoomLevel) return;
+
+    const viewportCenter = viewportStart + viewportDuration / 2;
+    const preferredCenter = currentTimeRef.current > 0 ? currentTimeRef.current : viewportCenter;
+    setZoomLevel(nextZoomLevel);
+    centerViewportAt(preferredCenter, nextZoomLevel);
+  }
+
+  function fitTimeline() {
+    setZoomLevel(1);
+    setViewportStart(0);
+  }
+
+  function centerViewportFromOverview(clientX: number) {
+    const overview = overviewRef.current;
+    if (!overview || durationRef.current <= 0) return;
+    const rect = overview.getBoundingClientRect();
+    const x = clamp(clientX - rect.left, 0, Math.max(1, rect.width));
+    centerViewportAt((x / Math.max(1, rect.width)) * durationRef.current);
+  }
+
+  function handleOverviewPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    centerViewportFromOverview(event.clientX);
+  }
+
+  function handleOverviewPointerMove(event: React.PointerEvent<HTMLButtonElement>) {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    centerViewportFromOverview(event.clientX);
   }
 
   function nudgePlayhead(delta: number) {
@@ -603,8 +669,39 @@ export function AudioWaveformEditor({
             Поставьте playhead на нужный момент и выберите длительность фрагмента. Пробел — Play/Pause.
           </p>
         </div>
-        <div className="rounded-full border border-cyan-200/40 bg-cyan-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_26px_rgba(103,232,249,0.16)]">
-          {formatTime(currentTime)} / {duration ? formatTime(duration) : "..."}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="rounded-full border border-cyan-200/40 bg-cyan-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_26px_rgba(103,232,249,0.16)]">
+            {formatTime(currentTime)} / {duration ? formatTime(duration) : "..."}
+          </div>
+          <div className="inline-flex items-center overflow-hidden rounded-full border border-white/15 bg-slate-950/60 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+            <button
+              type="button"
+              className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+              onClick={() => changeZoom("out")}
+              disabled={!ready || zoomLevel === zoomLevels[0]}
+            >
+              −
+            </button>
+            <span className="min-w-12 px-2 text-center text-[11px] font-extrabold tabular-nums text-cyan-100">
+              {zoomLevel}x
+            </span>
+            <button
+              type="button"
+              className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+              onClick={() => changeZoom("in")}
+              disabled={!ready || zoomLevel === zoomLevels[zoomLevels.length - 1]}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="rounded-full px-3 py-1.5 text-xs font-extrabold text-cyan-950 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-slate-500 enabled:bg-cyan-50"
+              onClick={fitTimeline}
+              disabled={!ready || zoomLevel === 1}
+            >
+              Весь трек
+            </button>
+          </div>
         </div>
       </div>
 
@@ -615,10 +712,52 @@ export function AudioWaveformEditor({
           </div>
         )}
 
+        <div className="border-b border-white/[0.08] bg-slate-950/58 px-4 py-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-300">
+              Overview
+            </span>
+            <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold tabular-nums text-slate-200">
+              {formatTime(viewportStart)} — {formatTime(viewportEnd)}
+            </span>
+          </div>
+          <button
+            type="button"
+            ref={overviewRef}
+            aria-label="Область просмотра таймлайна"
+            className="relative block h-12 w-full cursor-pointer overflow-hidden rounded-2xl border border-cyan-200/15 bg-[linear-gradient(90deg,rgba(16,185,129,0.18),rgba(20,184,166,0.14),rgba(14,165,233,0.16)),linear-gradient(180deg,rgba(255,255,255,0.08),transparent)] text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/25"
+            onPointerDown={handleOverviewPointerDown}
+            onPointerMove={handleOverviewPointerMove}
+          >
+            <div className="pointer-events-none absolute inset-x-3 top-1/2 h-px -translate-y-1/2 bg-white/18" />
+            <div className="pointer-events-none absolute inset-y-2 rounded-md border-l border-r border-cyan-100/70 bg-cyan-200/[0.12] shadow-[0_0_18px_rgba(103,232,249,0.18)]"
+              style={{
+                left: `calc(0.75rem + (100% - 1.5rem) * ${segmentStartPercent / 100})`,
+                width: `calc((100% - 1.5rem) * ${segmentWidthPercent / 100})`
+              }}
+            />
+            <div className="pointer-events-none absolute inset-y-1 rounded-xl border border-white/75 bg-white/[0.10] shadow-[0_0_0_1px_rgba(103,232,249,0.18),0_12px_28px_rgba(15,23,42,0.24)] transition-[left,width]"
+              style={{
+                left: `calc(0.75rem + (100% - 1.5rem) * ${viewportStartPercent / 100})`,
+                width: `calc((100% - 1.5rem) * ${viewportWidthPercent / 100})`
+              }}
+            />
+            <div
+              className="pointer-events-none absolute inset-y-1 w-px rounded-full bg-rose-300 shadow-[0_0_12px_rgba(251,113,133,0.72)]"
+              style={{ left: `calc(0.75rem + (100% - 1.5rem) * ${playheadPercent / 100})` }}
+            />
+          </button>
+        </div>
+
         <div ref={timelineViewportRef} className="overflow-hidden">
           <div
             ref={timelineRef}
             className="relative min-w-full cursor-crosshair px-4 pb-9 pt-12"
+            style={{
+              width: `${zoomLevel * 100}%`,
+              transform: `translate3d(-${viewportStartPercent}%, 0, 0)`,
+              transition: "transform 180ms ease, width 180ms ease"
+            }}
             onClick={handleTimelineClick}
           >
             <div className="pointer-events-none absolute inset-x-4 top-3 h-8 rounded-t-xl border-t border-emerald-300/15 bg-gradient-to-b from-emerald-300/[0.035] to-transparent">
