@@ -21,6 +21,14 @@ type SegmentDragState = {
   rangeEnd: number;
 };
 
+type TimelineZoomDragState = {
+  pointerId: number;
+  pointerStartX: number;
+  startTime: number;
+  currentTime: number;
+  moved: boolean;
+};
+
 type RegionsPluginLike = ReturnType<typeof RegionsPlugin.create> & {
   addRegion: (options: {
     start: number;
@@ -55,6 +63,8 @@ const regionColor = "rgba(251, 191, 36, 0)";
 const timelinePadding = 16;
 const zoomLevels = [1, 2, 4, 8] as const;
 const overviewPeakCount = 220;
+const dragZoomPixelThreshold = 6;
+const minZoomSelectionDuration = 1;
 
 function formatTime(value: number) {
   const safeValue = Math.max(0, Math.floor(value));
@@ -67,6 +77,10 @@ function formatTime(value: number) {
 
 function formatRulerTime(value: number) {
   return formatTime(value);
+}
+
+function formatZoomLevel(value: number) {
+  return Number.isInteger(value) ? `${value}x` : `${value.toFixed(1)}x`;
 }
 
 function getRulerTickStep(duration: number, width: number) {
@@ -145,6 +159,7 @@ export function AudioWaveformEditor({
   const waveRef = useRef<WaveSurfer | null>(null);
   const regionRef = useRef<RegionLike | null>(null);
   const segmentDragRef = useRef<SegmentDragState | null>(null);
+  const timelineZoomDragRef = useRef<TimelineZoomDragState | null>(null);
   const segmentRafRef = useRef<number | null>(null);
   const onRangeChangeRef = useRef(onRangeChange);
   const initialStartRef = useRef(initialStart ?? 0);
@@ -166,9 +181,10 @@ export function AudioWaveformEditor({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [timelineViewportWidth, setTimelineViewportWidth] = useState(0);
-  const [zoomLevel, setZoomLevel] = useState<(typeof zoomLevels)[number]>(1);
+  const [zoomLevel, setZoomLevel] = useState(1);
   const [viewportStart, setViewportStart] = useState(0);
   const [overviewPeaks, setOverviewPeaks] = useState<number[]>([]);
+  const [timelineZoomSelection, setTimelineZoomSelection] = useState<{ start: number; end: number } | null>(null);
 
   const selectedDuration = useMemo(() => Math.max(0, end - start), [end, start]);
   selectedDurationRef.current = selectedDuration;
@@ -181,6 +197,8 @@ export function AudioWaveformEditor({
   const viewportEnd = duration > 0 ? clamp(viewportStart + viewportDuration, 0, duration) : 0;
   const viewportStartPercent = duration > 0 ? clamp((viewportStart / duration) * 100, 0, 100) : 0;
   const viewportWidthPercent = duration > 0 ? clamp((viewportDuration / duration) * 100, 0, 100) : 100;
+  const zoomSelectionStartPercent = timelineZoomSelection && duration > 0 ? clamp((timelineZoomSelection.start / duration) * 100, 0, 100) : 0;
+  const zoomSelectionWidthPercent = timelineZoomSelection && duration > 0 ? clamp(((timelineZoomSelection.end - timelineZoomSelection.start) / duration) * 100, 0, 100) : 0;
   const rulerWidth = Math.max(0, timelineViewportWidth * zoomLevel - timelinePadding * 2);
   const rulerTicks = useMemo(() => buildRulerTicks(duration, rulerWidth), [duration, rulerWidth]);
 
@@ -477,11 +495,9 @@ export function AudioWaveformEditor({
   }
 
   function changeZoom(direction: "in" | "out") {
-    const currentIndex = zoomLevels.indexOf(zoomLevel);
-    const nextIndex = direction === "in"
-      ? Math.min(zoomLevels.length - 1, currentIndex + 1)
-      : Math.max(0, currentIndex - 1);
-    const nextZoomLevel = zoomLevels[nextIndex];
+    const nextZoomLevel = direction === "in"
+      ? zoomLevels.find((level) => level > zoomLevel + 0.01) ?? zoomLevels[zoomLevels.length - 1]
+      : [...zoomLevels].reverse().find((level) => level < zoomLevel - 0.01) ?? zoomLevels[0];
     if (!nextZoomLevel || nextZoomLevel === zoomLevel) return;
 
     const viewportCenter = viewportStart + viewportDuration / 2;
@@ -501,6 +517,34 @@ export function AudioWaveformEditor({
     const rect = overview.getBoundingClientRect();
     const x = clamp(clientX - rect.left, 0, Math.max(1, rect.width));
     centerViewportAt((x / Math.max(1, rect.width)) * durationRef.current);
+  }
+
+  function secondsFromTimelinePointer(clientX: number) {
+    const timeline = timelineRef.current;
+    if (!timeline || durationRef.current <= 0) return 0;
+    const rect = timeline.getBoundingClientRect();
+    const trackLeft = rect.left + timelinePadding;
+    const trackWidth = Math.max(1, rect.width - timelinePadding * 2);
+    const x = clamp(clientX - trackLeft, 0, trackWidth);
+    return (x / trackWidth) * durationRef.current;
+  }
+
+  function zoomToTimelineSelection(selectionStart: number, selectionEnd: number) {
+    const fileDuration = durationRef.current;
+    if (fileDuration <= 0) return;
+    const nextStart = clamp(Math.min(selectionStart, selectionEnd), 0, fileDuration);
+    const nextEnd = clamp(Math.max(selectionStart, selectionEnd), 0, fileDuration);
+    const selectedDuration = nextEnd - nextStart;
+    if (selectedDuration < minZoomSelectionDuration) return;
+
+    const maxZoom = zoomLevels[zoomLevels.length - 1];
+    const nextZoomLevel = clamp(fileDuration / selectedDuration, zoomLevels[0], maxZoom);
+    const nextViewportDuration = fileDuration / nextZoomLevel;
+    const preferredStart = nextZoomLevel >= maxZoom
+      ? nextStart + selectedDuration / 2 - nextViewportDuration / 2
+      : nextStart;
+    setZoomLevel(nextZoomLevel);
+    setViewportStart(clamp(preferredStart, 0, Math.max(0, fileDuration - nextViewportDuration)));
   }
 
   function handleOverviewPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
@@ -535,24 +579,11 @@ export function AudioWaveformEditor({
   }
 
   function seekFromPointer(clientX: number) {
-    const timeline = timelineRef.current;
-    if (!timeline || durationRef.current <= 0) return;
-    const rect = timeline.getBoundingClientRect();
-    const trackLeft = rect.left + timelinePadding;
-    const trackWidth = Math.max(1, rect.width - timelinePadding * 2);
-    const x = clamp(clientX - trackLeft, 0, trackWidth);
-    const nextTime = (x / trackWidth) * durationRef.current;
-    seekPlayhead(nextTime, true);
+    seekPlayhead(secondsFromTimelinePointer(clientX), true);
   }
 
   function secondsFromPointer(clientX: number) {
-    const timeline = timelineRef.current;
-    if (!timeline || durationRef.current <= 0) return 0;
-    const rect = timeline.getBoundingClientRect();
-    const trackLeft = rect.left + timelinePadding;
-    const trackWidth = Math.max(1, rect.width - timelinePadding * 2);
-    const x = clamp(clientX - trackLeft, 0, trackWidth);
-    return (x / trackWidth) * durationRef.current;
+    return secondsFromTimelinePointer(clientX);
   }
 
   function updateSegment(nextStart: number, nextEnd: number, previewTime: number) {
@@ -621,9 +652,71 @@ export function AudioWaveformEditor({
     segmentDragRef.current = null;
   }
 
-  function handleTimelineClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (event.target instanceof HTMLElement && event.target.closest("[data-playhead-handle]")) return;
-    seekFromPointer(event.clientX);
+  function handleTimelinePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (!ready || durationRef.current <= 0) return;
+    if (event.target instanceof HTMLElement && event.target.closest("[data-playhead-handle], [data-segment-handle]")) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const pointerTime = secondsFromTimelinePointer(event.clientX);
+    timelineZoomDragRef.current = {
+      pointerId: event.pointerId,
+      pointerStartX: event.clientX,
+      startTime: pointerTime,
+      currentTime: pointerTime,
+      moved: false
+    };
+    setTimelineZoomSelection(null);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleTimelinePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = timelineZoomDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || durationRef.current <= 0) return;
+
+    const pointerTime = secondsFromTimelinePointer(event.clientX);
+    const moved = drag.moved || Math.abs(event.clientX - drag.pointerStartX) >= dragZoomPixelThreshold;
+    timelineZoomDragRef.current = { ...drag, currentTime: pointerTime, moved };
+
+    if (moved) {
+      event.preventDefault();
+      event.stopPropagation();
+      const nextStart = Math.min(drag.startTime, pointerTime);
+      const nextEnd = Math.max(drag.startTime, pointerTime);
+      setTimelineZoomSelection({ start: nextStart, end: nextEnd });
+    }
+  }
+
+  function handleTimelinePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = timelineZoomDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture can already be released by the browser.
+    }
+
+    timelineZoomDragRef.current = null;
+    setTimelineZoomSelection(null);
+
+    if (drag.moved) {
+      event.preventDefault();
+      event.stopPropagation();
+      zoomToTimelineSelection(drag.startTime, drag.currentTime);
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    seekPlayhead(drag.startTime, true);
+  }
+
+  function handleTimelinePointerCancel(event: React.PointerEvent<HTMLDivElement>) {
+    if (timelineZoomDragRef.current?.pointerId === event.pointerId) {
+      timelineZoomDragRef.current = null;
+      setTimelineZoomSelection(null);
+    }
   }
 
   async function saveSegments() {
@@ -694,18 +787,18 @@ export function AudioWaveformEditor({
                   type="button"
                   className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
                   onClick={() => changeZoom("out")}
-                  disabled={!ready || zoomLevel === zoomLevels[0]}
+                  disabled={!ready || zoomLevel <= zoomLevels[0] + 0.01}
                 >
                   −
                 </button>
                 <span className="min-w-12 px-2 text-center text-[11px] font-extrabold tabular-nums text-cyan-100">
-                  {zoomLevel}x
+                  {formatZoomLevel(zoomLevel)}
                 </span>
                 <button
                   type="button"
                   className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
                   onClick={() => changeZoom("in")}
-                  disabled={!ready || zoomLevel === zoomLevels[zoomLevels.length - 1]}
+                  disabled={!ready || zoomLevel >= zoomLevels[zoomLevels.length - 1] - 0.01}
                 >
                   +
                 </button>
@@ -713,7 +806,7 @@ export function AudioWaveformEditor({
                   type="button"
                   className="rounded-full px-3 py-1.5 text-xs font-extrabold text-cyan-950 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-slate-500 enabled:bg-cyan-50"
                   onClick={fitTimeline}
-                  disabled={!ready || zoomLevel === 1}
+                  disabled={!ready || zoomLevel <= 1.01}
                 >
                   Весь трек
                 </button>
@@ -769,7 +862,10 @@ export function AudioWaveformEditor({
               transform: `translate3d(-${viewportStartPercent}%, 0, 0)`,
               transition: "transform 180ms ease, width 180ms ease"
             }}
-            onClick={handleTimelineClick}
+            onPointerDownCapture={handleTimelinePointerDown}
+            onPointerMove={handleTimelinePointerMove}
+            onPointerUp={handleTimelinePointerUp}
+            onPointerCancel={handleTimelinePointerCancel}
           >
             <div className="pointer-events-none absolute inset-x-4 top-3 h-8 rounded-t-xl border-t border-emerald-300/15 bg-gradient-to-b from-emerald-300/[0.035] to-transparent">
               {rulerTicks.map((tick) => (
@@ -795,6 +891,7 @@ export function AudioWaveformEditor({
             </div>
             <div ref={containerRef} className="relative z-10 overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-b from-emerald-950/75 to-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]" />
             <div
+              data-segment-handle
               className="absolute bottom-8 top-12 z-20 cursor-grab rounded-xl bg-transparent active:cursor-grabbing"
               style={{
                 left: `calc(1rem + (100% - 2rem) * ${segmentStartPercent / 100})`,
@@ -809,6 +906,7 @@ export function AudioWaveformEditor({
             />
             <button
               type="button"
+              data-segment-handle
               aria-label="Изменить начало фрагмента"
               className="group absolute bottom-7 top-11 z-30 w-5 -translate-x-1/2 cursor-ew-resize bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200/35"
               style={{ left: `calc(1rem + (100% - 2rem) * ${segmentStartPercent / 100})` }}
@@ -819,6 +917,7 @@ export function AudioWaveformEditor({
             />
             <button
               type="button"
+              data-segment-handle
               aria-label="Изменить конец фрагмента"
               className="group absolute bottom-7 top-11 z-30 w-5 -translate-x-1/2 cursor-ew-resize bg-transparent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200/35"
               style={{ left: `calc(1rem + (100% - 2rem) * ${(segmentStartPercent + segmentWidthPercent) / 100})` }}
@@ -839,6 +938,16 @@ export function AudioWaveformEditor({
                 <span className="absolute left-0 top-0 h-full w-px bg-cyan-50" />
                 <span className="absolute right-0 top-0 h-full w-px bg-cyan-50" />
               </div>
+            )}
+            {timelineZoomSelection && zoomSelectionWidthPercent > 0 && (
+              <div
+                className="pointer-events-none absolute bottom-8 top-12 z-[35] rounded-sm border-l border-r border-sky-100/85 bg-sky-300/[0.18] shadow-[inset_0_0_0_1px_rgba(186,230,253,0.16),0_0_22px_rgba(56,189,248,0.18)]"
+                style={{
+                  left: `calc(1rem + (100% - 2rem) * ${zoomSelectionStartPercent / 100})`,
+                  width: `calc((100% - 2rem) * ${zoomSelectionWidthPercent / 100})`
+                }}
+                aria-hidden="true"
+              />
             )}
             <div
               className="pointer-events-none absolute bottom-5 top-12 z-40 w-px rounded-full bg-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.72)]"
