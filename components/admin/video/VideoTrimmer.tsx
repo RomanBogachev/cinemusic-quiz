@@ -1,8 +1,8 @@
 "use client";
 
-import { Minus, Pause, Play, Plus, Square } from "lucide-react";
+import { Pause, Play, Square } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { clamp, formatTime } from "@/lib/time";
+import { clamp } from "@/lib/time";
 
 type VideoRange = {
   start: number;
@@ -29,6 +29,14 @@ type DragState = {
   rangeEnd: number;
 };
 
+type TimelineZoomDragState = {
+  pointerId: number;
+  pointerStartX: number;
+  startTime: number;
+  currentTime: number;
+  moved: boolean;
+};
+
 type VideoThumbnail = {
   time: number;
   url: string;
@@ -37,38 +45,57 @@ type VideoThumbnail = {
 const DEFAULT_THUMBNAIL_COUNT = 12;
 const MIN_THUMBNAIL_COUNT = 8;
 const MAX_THUMBNAIL_COUNT = 18;
+const timelinePadding = 16;
+const zoomLevels = [1, 2, 4, 8] as const;
+const dragZoomPixelThreshold = 6;
+const minZoomSelectionDuration = 1;
 
 function secondsToPercent(seconds: number, duration: number) {
   if (!duration) return 0;
   return clamp((seconds / duration) * 100, 0, 100);
 }
 
-function formatRulerTime(seconds: number) {
+function formatTime(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "00:00:00";
   const safeSeconds = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(safeSeconds / 3600);
   const minutes = Math.floor((safeSeconds % 3600) / 60);
   const remainingSeconds = safeSeconds % 60;
 
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
-  }
-
-  return `${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
 }
 
-function getRulerLabelStep(duration: number, zoom: number) {
-  if (zoom >= 92 && duration <= 180) return 1;
-  if (zoom >= 54 && duration <= 300) return 2;
-  if (zoom >= 34 && duration <= 900) return 5;
+function formatRulerTime(seconds: number) {
+  return formatTime(seconds);
+}
+
+function formatZoomLevel(value: number) {
+  return Number.isInteger(value) ? `${value}x` : `${value.toFixed(1)}x`;
+}
+
+function getRulerTickStep(duration: number, width: number) {
+  const pixelsPerSecond = width > 0 && duration > 0 ? width / duration : 0;
+  if (pixelsPerSecond >= 16) return 0.5;
+  if (pixelsPerSecond >= 8) return 1;
+  if (pixelsPerSecond >= 4) return 2;
+  if (pixelsPerSecond >= 2) return 5;
+  return 10;
+}
+
+function getRulerLabelStep(duration: number, width: number) {
+  const pixelsPerSecond = width > 0 && duration > 0 ? width / duration : 0;
+  if (pixelsPerSecond >= 70 && duration <= 180) return 1;
+  if (pixelsPerSecond >= 34 && duration <= 300) return 2;
+  if (pixelsPerSecond >= 14 && duration <= 900) return 5;
   if (duration <= 1800) return 10;
   return 30;
 }
 
-function buildRulerTicks(duration: number, zoom: number) {
+function buildRulerTicks(duration: number, width: number) {
   if (!duration) return [];
 
-  const tickStep = 0.5;
-  const labelStep = getRulerLabelStep(duration, zoom);
+  const tickStep = getRulerTickStep(duration, width);
+  const labelStep = getRulerLabelStep(duration, width);
   const tickCount = Math.floor(duration / tickStep);
   const ticks = Array.from({ length: tickCount + 1 }, (_, index) => {
     const time = Number((index * tickStep).toFixed(3));
@@ -269,10 +296,13 @@ export function VideoTrimmer({
   onReadyChange
 }: VideoTrimmerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const overviewRef = useRef<HTMLButtonElement>(null);
+  const timelineViewportRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
   const intervalRef = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const timelineZoomDragRef = useRef<TimelineZoomDragState | null>(null);
   const previewSelectionRef = useRef(false);
   const rangeRef = useRef<VideoRange>({ start: initialStart ?? 0, end: initialEnd ?? defaultSelectionDuration });
 
@@ -280,7 +310,10 @@ export function VideoTrimmer({
   const [start, setStart] = useState(initialStart ?? 0);
   const [end, setEnd] = useState(initialEnd ?? defaultSelectionDuration);
   const [currentTime, setCurrentTime] = useState(initialStart ?? 0);
-  const [zoom, setZoom] = useState(34);
+  const [timelineViewportWidth, setTimelineViewportWidth] = useState(0);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [viewportStart, setViewportStart] = useState(0);
+  const [timelineZoomSelection, setTimelineZoomSelection] = useState<{ start: number; end: number } | null>(null);
   const [thumbnails, setThumbnails] = useState<VideoThumbnail[]>([]);
   const [thumbnailsLoading, setThumbnailsLoading] = useState(false);
   const [metadataLoading, setMetadataLoading] = useState(true);
@@ -292,8 +325,14 @@ export function VideoTrimmer({
   const widthPercent = secondsToPercent(selectionDuration, duration);
   const rightPercent = secondsToPercent(end, duration);
   const playheadPercent = secondsToPercent(currentTime, duration);
-  const timelineWidth = duration > 0 ? `${Math.max(1000, duration * zoom)}px` : "100%";
-  const rulerTicks = useMemo(() => buildRulerTicks(duration, zoom), [duration, zoom]);
+  const viewportDuration = duration > 0 ? duration / zoomLevel : 0;
+  const viewportEnd = duration > 0 ? clamp(viewportStart + viewportDuration, 0, duration) : 0;
+  const viewportStartPercent = duration > 0 ? secondsToPercent(viewportStart, duration) : 0;
+  const viewportWidthPercent = duration > 0 ? secondsToPercent(viewportDuration, duration) : 100;
+  const zoomSelectionStartPercent = timelineZoomSelection && duration > 0 ? secondsToPercent(timelineZoomSelection.start, duration) : 0;
+  const zoomSelectionWidthPercent = timelineZoomSelection && duration > 0 ? secondsToPercent(timelineZoomSelection.end - timelineZoomSelection.start, duration) : 0;
+  const rulerWidth = Math.max(0, timelineViewportWidth * zoomLevel - timelinePadding * 2);
+  const rulerTicks = useMemo(() => buildRulerTicks(duration, rulerWidth), [duration, rulerWidth]);
 
   const stopRaf = useCallback(() => {
     if (rafRef.current) {
@@ -305,6 +344,29 @@ export function VideoTrimmer({
       intervalRef.current = null;
     }
   }, []);
+
+  useEffect(() => {
+    const element = timelineViewportRef.current;
+    if (!element) return;
+
+    const updateWidth = () => {
+      setTimelineViewportWidth(element.clientWidth);
+    };
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (duration <= 0) {
+      setViewportStart(0);
+      return;
+    }
+
+    const maxViewportStart = Math.max(0, duration - viewportDuration);
+    setViewportStart((previous) => clamp(previous, 0, maxViewportStart));
+  }, [duration, viewportDuration]);
 
   const emitRange = useCallback((nextStart: number, nextEnd: number) => {
     const roundedStart = Number(nextStart.toFixed(3));
@@ -339,7 +401,9 @@ export function VideoTrimmer({
   const secondsFromClientX = useCallback((clientX: number) => {
     const rect = timelineRef.current?.getBoundingClientRect();
     if (!rect || !duration) return 0;
-    return clamp(((clientX - rect.left) / rect.width) * duration, 0, duration);
+    const trackLeft = rect.left + timelinePadding;
+    const trackWidth = Math.max(1, rect.width - timelinePadding * 2);
+    return clamp(((clientX - trackLeft) / trackWidth) * duration, 0, duration);
   }, [duration]);
 
   const pause = useCallback(() => {
@@ -489,8 +553,130 @@ export function VideoTrimmer({
     dragRef.current = null;
   }, []);
 
-  function setTimelineZoom(nextZoom: number) {
-    setZoom(clamp(nextZoom, 18, 120));
+  function handleTimelinePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (!duration) return;
+    if (event.target instanceof HTMLElement && event.target.closest("[data-video-timeline-handle]")) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const pointerTime = secondsFromClientX(event.clientX);
+    timelineZoomDragRef.current = {
+      pointerId: event.pointerId,
+      pointerStartX: event.clientX,
+      startTime: pointerTime,
+      currentTime: pointerTime,
+      moved: false
+    };
+    setTimelineZoomSelection(null);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleTimelinePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = timelineZoomDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !duration) return;
+
+    const pointerTime = secondsFromClientX(event.clientX);
+    const moved = drag.moved || Math.abs(event.clientX - drag.pointerStartX) >= dragZoomPixelThreshold;
+    timelineZoomDragRef.current = { ...drag, currentTime: pointerTime, moved };
+
+    if (moved) {
+      event.preventDefault();
+      event.stopPropagation();
+      setTimelineZoomSelection({
+        start: Math.min(drag.startTime, pointerTime),
+        end: Math.max(drag.startTime, pointerTime)
+      });
+    }
+  }
+
+  function handleTimelinePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = timelineZoomDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture may already be released by the browser.
+    }
+
+    timelineZoomDragRef.current = null;
+    setTimelineZoomSelection(null);
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (drag.moved) {
+      zoomToTimelineSelection(drag.startTime, drag.currentTime);
+      return;
+    }
+
+    seekPreview(drag.startTime);
+  }
+
+  function handleTimelinePointerCancel(event: React.PointerEvent<HTMLDivElement>) {
+    if (timelineZoomDragRef.current?.pointerId === event.pointerId) {
+      timelineZoomDragRef.current = null;
+      setTimelineZoomSelection(null);
+    }
+  }
+
+  function centerViewportAt(time: number, nextZoomLevel = zoomLevel) {
+    if (duration <= 0) return;
+    const nextViewportDuration = duration / nextZoomLevel;
+    const maxViewportStart = Math.max(0, duration - nextViewportDuration);
+    setViewportStart(clamp(time - nextViewportDuration / 2, 0, maxViewportStart));
+  }
+
+  function changeZoom(direction: "in" | "out") {
+    const nextZoomLevel = direction === "in"
+      ? zoomLevels.find((level) => level > zoomLevel + 0.01) ?? zoomLevels[zoomLevels.length - 1]
+      : [...zoomLevels].reverse().find((level) => level < zoomLevel - 0.01) ?? zoomLevels[0];
+    if (!nextZoomLevel || nextZoomLevel === zoomLevel) return;
+
+    const viewportCenter = viewportStart + viewportDuration / 2;
+    const preferredCenter = currentTime > 0 ? currentTime : viewportCenter;
+    setZoomLevel(nextZoomLevel);
+    centerViewportAt(preferredCenter, nextZoomLevel);
+  }
+
+  function fitTimeline() {
+    setZoomLevel(1);
+    setViewportStart(0);
+  }
+
+  function centerViewportFromOverview(clientX: number) {
+    const overview = overviewRef.current;
+    if (!overview || duration <= 0) return;
+    const rect = overview.getBoundingClientRect();
+    const x = clamp(clientX - rect.left, 0, Math.max(1, rect.width));
+    centerViewportAt((x / Math.max(1, rect.width)) * duration);
+  }
+
+  function handleOverviewPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    centerViewportFromOverview(event.clientX);
+  }
+
+  function handleOverviewPointerMove(event: React.PointerEvent<HTMLButtonElement>) {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    centerViewportFromOverview(event.clientX);
+  }
+
+  function zoomToTimelineSelection(selectionStart: number, selectionEnd: number) {
+    if (duration <= 0) return;
+    const nextStart = clamp(Math.min(selectionStart, selectionEnd), 0, duration);
+    const nextEnd = clamp(Math.max(selectionStart, selectionEnd), 0, duration);
+    const selectedDuration = nextEnd - nextStart;
+    if (selectedDuration < minZoomSelectionDuration) return;
+
+    const maxZoom = zoomLevels[zoomLevels.length - 1];
+    const nextZoomLevel = clamp(duration / selectedDuration, zoomLevels[0], maxZoom);
+    const nextViewportDuration = duration / nextZoomLevel;
+    const preferredStart = nextZoomLevel >= maxZoom
+      ? nextStart + selectedDuration / 2 - nextViewportDuration / 2
+      : nextStart;
+    setZoomLevel(nextZoomLevel);
+    setViewportStart(clamp(preferredStart, 0, Math.max(0, duration - nextViewportDuration)));
   }
 
   useLayoutEffect(() => {
@@ -499,6 +685,9 @@ export function VideoTrimmer({
     setError(null);
     setDuration(0);
     setCurrentTime(0);
+    setZoomLevel(1);
+    setViewportStart(0);
+    setTimelineZoomSelection(null);
     setIsPlaying(false);
     previewSelectionRef.current = false;
     onReadyChange?.(false);
@@ -592,8 +781,8 @@ export function VideoTrimmer({
         </button>
       </div>
 
-      <div className="mt-4 rounded-[24px] border border-white/10 bg-white/[0.04] p-4">
-        <div className="mb-3 flex flex-col justify-between gap-2 text-sm text-white/70 md:flex-row md:items-center">
+      <div className="mt-4 overflow-hidden rounded-[24px] border border-emerald-300/20 bg-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <div className="flex flex-col justify-between gap-2 border-b border-white/[0.08] bg-slate-950/58 px-4 py-3 text-sm text-white/70 md:flex-row md:items-center">
           <span>{metadataLoading ? "Загружаем metadata..." : `Текущий кадр: ${formatTime(currentTime)} из ${formatTime(duration)}`}</span>
           <span>
             {thumbnailsLoading
@@ -602,35 +791,85 @@ export function VideoTrimmer({
           </span>
         </div>
 
-        <div className="relative overflow-x-auto overflow-y-hidden rounded-[18px] border border-white/10 bg-[#111217]" style={{ overscrollBehaviorX: "contain" }}>
-          <div className="absolute right-2 top-2 z-50 flex items-center gap-1 rounded-full border border-white/12 bg-black/75 p-1 shadow-soft backdrop-blur">
-            <button
-              type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-white transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
-              aria-label="Уменьшить масштаб timeline"
-              onClick={() => setTimelineZoom(zoom - 12)}
-            >
-              <Minus size={16} />
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-white transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
-              aria-label="Увеличить масштаб timeline"
-              onClick={() => setTimelineZoom(zoom + 12)}
-            >
-              <Plus size={16} />
-            </button>
+        <div className="border-b border-white/[0.08] bg-slate-950/58 px-4 py-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-300">Overview</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold tabular-nums text-slate-200">
+                {formatTime(viewportStart)} — {formatTime(viewportEnd)}
+              </span>
+              <div className="inline-flex items-center overflow-hidden rounded-full border border-white/15 bg-slate-950/70 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+                  aria-label="Уменьшить масштаб timeline"
+                  onClick={() => changeZoom("out")}
+                  disabled={!duration || zoomLevel <= zoomLevels[0] + 0.01}
+                >
+                  −
+                </button>
+                <span className="min-w-12 px-2 text-center text-[11px] font-extrabold tabular-nums text-cyan-100">
+                  {formatZoomLevel(zoomLevel)}
+                </span>
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+                  aria-label="Увеличить масштаб timeline"
+                  onClick={() => changeZoom("in")}
+                  disabled={!duration || zoomLevel >= zoomLevels[zoomLevels.length - 1] - 0.01}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-cyan-950 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-slate-500 enabled:bg-cyan-50"
+                  onClick={fitTimeline}
+                  disabled={!duration || zoomLevel <= 1.01}
+                >
+                  Весь ролик
+                </button>
+              </div>
+            </div>
           </div>
+          <button
+            type="button"
+            ref={overviewRef}
+            aria-label="Область просмотра видеотаймлайна"
+            className="relative block h-14 w-full cursor-pointer overflow-hidden rounded-2xl border border-cyan-200/15 bg-slate-950 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/25"
+            onPointerDown={handleOverviewPointerDown}
+            onPointerMove={handleOverviewPointerMove}
+          >
+            <div className="pointer-events-none absolute inset-1.5 grid overflow-hidden rounded-xl" style={{ gridTemplateColumns: `repeat(${Math.max(thumbnails.length, DEFAULT_THUMBNAIL_COUNT)}, minmax(0, 1fr))` }}>
+              {thumbnails.length > 0 ? thumbnails.map((thumbnail, index) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={`overview-${thumbnail.time}-${index}`} src={thumbnail.url} alt="" className="h-full w-full object-cover opacity-60 saturate-[0.78]" />
+              )) : Array.from({ length: DEFAULT_THUMBNAIL_COUNT }).map((_, index) => (
+                <span key={index} className="h-full border-r border-white/5 bg-[linear-gradient(135deg,rgba(16,185,129,0.24),rgba(20,184,166,0.08))]" style={{ opacity: 0.4 + (index % 4) * 0.12 }} />
+              ))}
+            </div>
+            <div className="pointer-events-none absolute inset-y-2 rounded-md border-l border-r border-cyan-100/70 bg-cyan-200/[0.12] shadow-[0_0_18px_rgba(103,232,249,0.18)]"
+              style={{ left: `calc(0.75rem + (100% - 1.5rem) * ${leftPercent / 100})`, width: `calc((100% - 1.5rem) * ${widthPercent / 100})` }}
+            />
+            <div className="pointer-events-none absolute inset-y-1 rounded-xl border border-white/75 bg-white/[0.10] shadow-[0_0_0_1px_rgba(103,232,249,0.18),0_12px_28px_rgba(15,23,42,0.24)] transition-[left,width]"
+              style={{ left: `calc(0.75rem + (100% - 1.5rem) * ${viewportStartPercent / 100})`, width: `calc((100% - 1.5rem) * ${viewportWidthPercent / 100})` }}
+            />
+            <div className="pointer-events-none absolute inset-y-1 w-px rounded-full bg-rose-300 shadow-[0_0_12px_rgba(251,113,133,0.72)]" style={{ left: `calc(0.75rem + (100% - 1.5rem) * ${playheadPercent / 100})` }} />
+          </button>
+        </div>
+
+        <div ref={timelineViewportRef} className="overflow-hidden bg-[#111217]">
           <div
             ref={timelineRef}
             className="relative h-[118px] min-w-full touch-none md:h-[128px]"
-            style={{ width: timelineWidth }}
-            onPointerDown={(event) => {
-              startDrag("playhead", event);
+            style={{
+              width: `${zoomLevel * 100}%`,
+              transform: `translate3d(-${viewportStartPercent}%, 0, 0)`,
+              transition: "transform 180ms ease, width 180ms ease"
             }}
-            onPointerMove={updateDrag}
-            onPointerUp={finishDrag}
-            onPointerCancel={finishDrag}
+            onPointerDownCapture={handleTimelinePointerDown}
+            onPointerMove={handleTimelinePointerMove}
+            onPointerUp={handleTimelinePointerUp}
+            onPointerCancel={handleTimelinePointerCancel}
           >
             <div className="absolute inset-x-0 top-0 z-10 h-8 border-b border-white/10 bg-black/45">
               {rulerTicks.map((tick) => (
@@ -670,7 +909,8 @@ export function VideoTrimmer({
             <div className="absolute bottom-3 left-0 top-8 z-10 bg-black/62" style={{ width: `${leftPercent}%` }} />
             <div className="absolute bottom-3 top-8 z-10 bg-black/62" style={{ left: `${rightPercent}%`, right: 0 }} />
             <div
-              className="absolute bottom-3 top-8 z-20 cursor-grab rounded-[10px] border-2 border-amber-300 bg-amber-300/10 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22),0_0_18px_rgba(251,191,36,0.28)] active:cursor-grabbing"
+              data-video-timeline-handle
+              className="absolute bottom-3 top-8 z-20 cursor-grab rounded-sm border-l border-r border-cyan-100/80 bg-cyan-300/[0.14] shadow-[inset_0_0_0_1px_rgba(103,232,249,0.08),0_0_18px_rgba(103,232,249,0.16)] active:cursor-grabbing"
               style={{ left: `${leftPercent}%`, width: `${widthPercent}%` }}
               onPointerDown={(event) => startDrag("range", event)}
               onPointerMove={updateDrag}
@@ -680,7 +920,8 @@ export function VideoTrimmer({
             />
             <button
               type="button"
-              className="group absolute bottom-3 top-8 z-30 w-10 -translate-x-1/2 cursor-ew-resize bg-transparent outline-none focus-visible:ring-4 focus-visible:ring-amber-200/35"
+              data-video-timeline-handle
+              className="group absolute bottom-3 top-8 z-30 w-10 -translate-x-1/2 cursor-ew-resize bg-transparent outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/35"
               style={{ left: `${leftPercent}%` }}
               onPointerDown={(event) => startDrag("start", event)}
               onPointerMove={updateDrag}
@@ -688,12 +929,13 @@ export function VideoTrimmer({
               onPointerCancel={finishDrag}
               aria-label="Начало фрагмента"
             >
-              <span className="absolute inset-y-0 left-1/2 w-2 -translate-x-1/2 rounded-md border border-amber-100 bg-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.8)] transition group-hover:w-2.5" />
+              <span className="absolute inset-y-0 left-1/2 w-1.5 -translate-x-1/2 rounded-md border border-cyan-100 bg-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.72)] transition group-hover:w-2" />
               <span className="absolute left-1/2 top-1/2 h-7 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/35" />
             </button>
             <button
               type="button"
-              className="group absolute bottom-3 top-8 z-30 w-10 -translate-x-1/2 cursor-ew-resize bg-transparent outline-none focus-visible:ring-4 focus-visible:ring-amber-200/35"
+              data-video-timeline-handle
+              className="group absolute bottom-3 top-8 z-30 w-10 -translate-x-1/2 cursor-ew-resize bg-transparent outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/35"
               style={{ left: `${rightPercent}%` }}
               onPointerDown={(event) => startDrag("end", event)}
               onPointerMove={updateDrag}
@@ -701,12 +943,20 @@ export function VideoTrimmer({
               onPointerCancel={finishDrag}
               aria-label="Конец фрагмента"
             >
-              <span className="absolute inset-y-0 left-1/2 w-2 -translate-x-1/2 rounded-md border border-amber-100 bg-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.8)] transition group-hover:w-2.5" />
+              <span className="absolute inset-y-0 left-1/2 w-1.5 -translate-x-1/2 rounded-md border border-cyan-100 bg-cyan-300 shadow-[0_0_16px_rgba(103,232,249,0.72)] transition group-hover:w-2" />
               <span className="absolute left-1/2 top-1/2 h-7 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/35" />
             </button>
+            {timelineZoomSelection && zoomSelectionWidthPercent > 0 && (
+              <div
+                className="pointer-events-none absolute bottom-3 top-8 z-[35] rounded-sm border-l border-r border-sky-100/85 bg-sky-300/[0.18] shadow-[inset_0_0_0_1px_rgba(186,230,253,0.16),0_0_22px_rgba(56,189,248,0.18)]"
+                style={{ left: `${zoomSelectionStartPercent}%`, width: `${zoomSelectionWidthPercent}%` }}
+                aria-hidden="true"
+              />
+            )}
             <div className="absolute inset-y-0 z-40 w-px bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)]" style={{ left: `${playheadPercent}%` }} />
             <button
               type="button"
+              data-video-timeline-handle
               className="absolute bottom-1 z-50 h-5 w-5 -translate-x-1/2 cursor-grab rounded-full border-2 border-white bg-rose-500 shadow-[0_0_16px_rgba(251,113,133,0.85)] transition hover:scale-110 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-300/35"
               style={{ left: `${playheadPercent}%` }}
               onPointerDown={(event) => startDrag("playhead", event)}
