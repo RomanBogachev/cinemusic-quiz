@@ -156,6 +156,7 @@ export function AudioWaveformEditor({
   const durationRef = useRef(0);
   const currentTimeRef = useRef(0);
   const hasSelectedSegmentRef = useRef(initialEnd !== null);
+  const activeDurationRef = useRef<number | null>(null);
 
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -169,6 +170,7 @@ export function AudioWaveformEditor({
 
   const selectedDuration = useMemo(() => Math.max(0, end - start), [end, start]);
   const activeDuration = segmentDurations.find((durationOption) => Math.abs(durationOption.value - selectedDuration) < 0.05)?.value ?? null;
+  activeDurationRef.current = activeDuration;
   const playheadPercent = duration > 0 ? clamp((currentTime / duration) * 100, 0, 100) : 0;
   const segmentStartPercent = duration > 0 ? clamp((start / duration) * 100, 0, 100) : 0;
   const segmentWidthPercent = duration > 0 ? clamp((selectedDuration / duration) * 100, 0, 100) : 0;
@@ -179,15 +181,18 @@ export function AudioWaveformEditor({
       segmentDurations
         .map((durationOption) => {
           const markerTime = currentTime + durationOption.value;
+          const endPercent = duration > 0 ? clamp((markerTime / duration) * 100, 0, 100) : 0;
           return {
             ...durationOption,
             markerTime,
-            percent: duration > 0 ? clamp((markerTime / duration) * 100, 0, 100) : 0,
+            startPercent: playheadPercent,
+            endPercent,
+            widthPercent: Math.max(0, endPercent - playheadPercent),
             active: activeDuration === durationOption.value
           };
         })
         .filter((marker) => duration > 0 && marker.markerTime <= duration),
-    [activeDuration, currentTime, duration]
+    [activeDuration, currentTime, duration, playheadPercent]
   );
 
   useEffect(() => {
@@ -222,17 +227,26 @@ export function AudioWaveformEditor({
     }
   }, []);
 
-  const seekPlayhead = useCallback((time: number) => {
+  const seekPlayhead = useCallback((time: number, syncActiveSegment = false) => {
     const safeDuration = durationRef.current;
     const safeTime = clamp(time, 0, Math.max(0, safeDuration));
     const wave = waveRef.current;
     currentTimeRef.current = safeTime;
     setCurrentTime(safeTime);
     setError(null);
+    if (syncActiveSegment) {
+      const selectedPresetDuration = activeDurationRef.current;
+      if (selectedPresetDuration !== null && safeDuration > 0) {
+        const nextStart = clamp(safeTime, 0, Math.max(0, safeDuration - minSegmentDuration));
+        const nextEnd = clamp(nextStart + selectedPresetDuration, nextStart + minSegmentDuration, safeDuration);
+        hasSelectedSegmentRef.current = true;
+        syncRange(nextStart, nextEnd);
+      }
+    }
     if (!wave) return;
     wave.pause();
     wave.setTime(safeTime);
-  }, []);
+  }, [syncRange]);
 
   const stopSegmentPlaybackMonitor = useCallback(() => {
     if (segmentRafRef.current) {
@@ -347,6 +361,13 @@ export function AudioWaveformEditor({
       const nextTime = typeof time === "number" ? time : wave.getCurrentTime();
       currentTimeRef.current = nextTime;
       setCurrentTime(nextTime);
+      const selectedPresetDuration = activeDurationRef.current;
+      if (selectedPresetDuration !== null && durationRef.current > 0) {
+        const nextStart = clamp(nextTime, 0, Math.max(0, durationRef.current - minSegmentDuration));
+        const nextEnd = clamp(nextStart + selectedPresetDuration, nextStart + minSegmentDuration, durationRef.current);
+        hasSelectedSegmentRef.current = true;
+        syncRange(nextStart, nextEnd);
+      }
       setError(null);
     });
     regions.on("region-updated", (region) => {
@@ -415,8 +436,7 @@ export function AudioWaveformEditor({
   async function chooseSegment(segmentDuration: number) {
     if (!ready || durationRef.current <= 0) return;
     const fileDuration = durationRef.current;
-    const anchorStart = hasSelectedSegmentRef.current ? startRef.current : currentTimeRef.current;
-    const nextStart = clamp(anchorStart, 0, Math.max(0, fileDuration - minSegmentDuration));
+    const nextStart = clamp(currentTimeRef.current, 0, Math.max(0, fileDuration - minSegmentDuration));
     const nextEnd = clamp(nextStart + segmentDuration, nextStart + minSegmentDuration, fileDuration);
 
     if (nextEnd <= nextStart) {
@@ -436,7 +456,7 @@ export function AudioWaveformEditor({
     stopSegmentPlaybackMonitor();
     wave?.pause();
     setPlaying(false);
-    seekPlayhead(currentTimeRef.current + delta);
+    seekPlayhead(currentTimeRef.current + delta, true);
   }
 
   function handlePlayheadPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
@@ -458,7 +478,7 @@ export function AudioWaveformEditor({
     const trackWidth = Math.max(1, rect.width - timelinePadding * 2);
     const x = clamp(clientX - trackLeft, 0, trackWidth);
     const nextTime = (x / trackWidth) * durationRef.current;
-    seekPlayhead(nextTime);
+    seekPlayhead(nextTime, true);
   }
 
   function secondsFromPointer(clientX: number) {
@@ -659,24 +679,28 @@ export function AudioWaveformEditor({
               onPointerCancel={handleSegmentPointerUp}
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-8 top-12 z-30">
-              {durationMarkers.map((marker) => (
+              {durationMarkers.map((marker, index) => (
                 <div
                   key={marker.value}
-                  className="absolute bottom-0 top-0 -translate-x-1/2"
-                  style={{ left: `calc(1rem + (100% - 2rem) * ${marker.percent / 100})` }}
+                  className="absolute h-4"
+                  style={{
+                    left: `calc(1rem + (100% - 2rem) * ${marker.startPercent / 100})`,
+                    top: `${index * 18 + 8}px`,
+                    width: `calc((100% - 2rem) * ${marker.widthPercent / 100})`
+                  }}
                 >
                   <span
-                    className={`absolute inset-y-3 left-1/2 w-px -translate-x-1/2 rounded-full ${
+                    className={`absolute inset-x-0 top-2 h-2 rounded-t-md border-l border-r border-t ${
                       marker.active
-                        ? "bg-cyan-100 shadow-[0_0_12px_rgba(103,232,249,0.72)]"
-                        : "bg-slate-100/42"
+                        ? "border-cyan-100 shadow-[0_0_12px_rgba(103,232,249,0.42)]"
+                        : "border-slate-100/34"
                     }`}
                   />
                   <span
-                    className={`absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-extrabold tabular-nums shadow-[0_8px_20px_rgba(15,23,42,0.22)] ${
+                    className={`absolute -top-1 right-0 translate-x-1/2 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums shadow-[0_8px_20px_rgba(15,23,42,0.22)] ${
                       marker.active
                         ? "border-cyan-100 bg-cyan-50 text-cyan-950"
-                        : "border-white/20 bg-slate-950/78 text-slate-100"
+                        : "border-white/15 bg-slate-950/70 text-slate-200"
                     }`}
                   >
                     +{marker.value}с
