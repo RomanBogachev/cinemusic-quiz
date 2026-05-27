@@ -157,6 +157,7 @@ export function AudioWaveformEditor({
   const currentTimeRef = useRef(0);
   const hasSelectedSegmentRef = useRef(initialEnd !== null);
   const activeDurationRef = useRef<number | null>(null);
+  const selectedDurationRef = useRef(1);
 
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -169,6 +170,7 @@ export function AudioWaveformEditor({
   const [timelineViewportWidth, setTimelineViewportWidth] = useState(0);
 
   const selectedDuration = useMemo(() => Math.max(0, end - start), [end, start]);
+  selectedDurationRef.current = selectedDuration;
   const activeDuration = segmentDurations.find((durationOption) => Math.abs(durationOption.value - selectedDuration) < 0.05)?.value ?? null;
   activeDurationRef.current = activeDuration;
   const playheadPercent = duration > 0 ? clamp((currentTime / duration) * 100, 0, 100) : 0;
@@ -176,24 +178,6 @@ export function AudioWaveformEditor({
   const segmentWidthPercent = duration > 0 ? clamp((selectedDuration / duration) * 100, 0, 100) : 0;
   const rulerWidth = Math.max(0, timelineViewportWidth - timelinePadding * 2);
   const rulerTicks = useMemo(() => buildRulerTicks(duration, rulerWidth), [duration, rulerWidth]);
-  const durationMarkers = useMemo(
-    () =>
-      segmentDurations
-        .map((durationOption) => {
-          const markerTime = currentTime + durationOption.value;
-          const endPercent = duration > 0 ? clamp((markerTime / duration) * 100, 0, 100) : 0;
-          return {
-            ...durationOption,
-            markerTime,
-            startPercent: playheadPercent,
-            endPercent,
-            widthPercent: Math.max(0, endPercent - playheadPercent),
-            active: activeDuration === durationOption.value
-          };
-        })
-        .filter((marker) => duration > 0 && marker.markerTime <= duration),
-    [activeDuration, currentTime, duration, playheadPercent]
-  );
 
   useEffect(() => {
     onRangeChangeRef.current = onRangeChange;
@@ -235,10 +219,10 @@ export function AudioWaveformEditor({
     setCurrentTime(safeTime);
     setError(null);
     if (syncActiveSegment) {
-      const selectedPresetDuration = activeDurationRef.current;
-      if (selectedPresetDuration !== null && safeDuration > 0) {
+      const nextSegmentDuration = activeDurationRef.current ?? selectedDurationRef.current;
+      if (nextSegmentDuration > 0 && safeDuration > 0) {
         const nextStart = clamp(safeTime, 0, Math.max(0, safeDuration - minSegmentDuration));
-        const nextEnd = clamp(nextStart + selectedPresetDuration, nextStart + minSegmentDuration, safeDuration);
+        const nextEnd = clamp(nextStart + nextSegmentDuration, nextStart + minSegmentDuration, safeDuration);
         hasSelectedSegmentRef.current = true;
         syncRange(nextStart, nextEnd);
       }
@@ -263,12 +247,18 @@ export function AudioWaveformEditor({
     currentTimeRef.current = time;
     setCurrentTime(time);
 
-    if (time >= endRef.current || !wave.isPlaying()) {
-      const endTime = endRef.current;
+    if (time >= endRef.current) {
+      const startTime = startRef.current;
       wave.pause();
-      wave.setTime(endTime);
-      currentTimeRef.current = endTime;
-      setCurrentTime(endTime);
+      wave.setTime(startTime);
+      currentTimeRef.current = startTime;
+      setCurrentTime(startTime);
+      setPlaying(false);
+      stopSegmentPlaybackMonitor();
+      return;
+    }
+
+    if (!wave.isPlaying()) {
       setPlaying(false);
       stopSegmentPlaybackMonitor();
       return;
@@ -352,7 +342,16 @@ export function AudioWaveformEditor({
 
     wave.on("play", () => setPlaying(true));
     wave.on("pause", () => setPlaying(false));
-    wave.on("finish", () => setPlaying(false));
+    wave.on("finish", () => {
+      if (segmentRafRef.current) {
+        const startTime = startRef.current;
+        stopSegmentPlaybackMonitor();
+        wave.setTime(startTime);
+        currentTimeRef.current = startTime;
+        setCurrentTime(startTime);
+      }
+      setPlaying(false);
+    });
     wave.on("timeupdate", (time) => {
       currentTimeRef.current = time;
       setCurrentTime(time);
@@ -361,10 +360,10 @@ export function AudioWaveformEditor({
       const nextTime = typeof time === "number" ? time : wave.getCurrentTime();
       currentTimeRef.current = nextTime;
       setCurrentTime(nextTime);
-      const selectedPresetDuration = activeDurationRef.current;
-      if (selectedPresetDuration !== null && durationRef.current > 0) {
+      const nextSegmentDuration = activeDurationRef.current ?? selectedDurationRef.current;
+      if (nextSegmentDuration > 0 && durationRef.current > 0) {
         const nextStart = clamp(nextTime, 0, Math.max(0, durationRef.current - minSegmentDuration));
-        const nextEnd = clamp(nextStart + selectedPresetDuration, nextStart + minSegmentDuration, durationRef.current);
+        const nextEnd = clamp(nextStart + nextSegmentDuration, nextStart + minSegmentDuration, durationRef.current);
         hasSelectedSegmentRef.current = true;
         syncRange(nextStart, nextEnd);
       }
@@ -436,7 +435,7 @@ export function AudioWaveformEditor({
   async function chooseSegment(segmentDuration: number) {
     if (!ready || durationRef.current <= 0) return;
     const fileDuration = durationRef.current;
-    const nextStart = clamp(currentTimeRef.current, 0, Math.max(0, fileDuration - minSegmentDuration));
+    const nextStart = clamp(startRef.current, 0, Math.max(0, fileDuration - minSegmentDuration));
     const nextEnd = clamp(nextStart + segmentDuration, nextStart + minSegmentDuration, fileDuration);
 
     if (nextEnd <= nextStart) {
@@ -678,36 +677,19 @@ export function AudioWaveformEditor({
               onPointerUp={handleSegmentPointerUp}
               onPointerCancel={handleSegmentPointerUp}
             />
-            <div className="pointer-events-none absolute inset-x-0 bottom-8 top-12 z-30">
-              {durationMarkers.map((marker, index) => (
-                <div
-                  key={marker.value}
-                  className="absolute h-4"
-                  style={{
-                    left: `calc(1rem + (100% - 2rem) * ${marker.startPercent / 100})`,
-                    top: `${index * 18 + 8}px`,
-                    width: `calc((100% - 2rem) * ${marker.widthPercent / 100})`
-                  }}
-                >
-                  <span
-                    className={`absolute inset-x-0 top-2 h-2 rounded-t-md border-l border-r border-t ${
-                      marker.active
-                        ? "border-cyan-100 shadow-[0_0_12px_rgba(103,232,249,0.42)]"
-                        : "border-slate-100/34"
-                    }`}
-                  />
-                  <span
-                    className={`absolute -top-1 right-0 translate-x-1/2 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums shadow-[0_8px_20px_rgba(15,23,42,0.22)] ${
-                      marker.active
-                        ? "border-cyan-100 bg-cyan-50 text-cyan-950"
-                        : "border-white/15 bg-slate-950/70 text-slate-200"
-                    }`}
-                  >
-                    +{marker.value}с
-                  </span>
-                </div>
-              ))}
-            </div>
+            {segmentWidthPercent > 0 && (
+              <div
+                className="pointer-events-none absolute bottom-8 top-12 z-30 rounded-sm border-l border-r border-cyan-100/80 bg-cyan-300/[0.14] shadow-[inset_0_0_0_1px_rgba(103,232,249,0.08),0_0_18px_rgba(103,232,249,0.16)] mix-blend-screen"
+                style={{
+                  left: `calc(1rem + (100% - 2rem) * ${segmentStartPercent / 100})`,
+                  width: `calc((100% - 2rem) * ${segmentWidthPercent / 100})`
+                }}
+                aria-hidden="true"
+              >
+                <span className="absolute left-0 top-0 h-full w-px bg-cyan-50" />
+                <span className="absolute right-0 top-0 h-full w-px bg-cyan-50" />
+              </div>
+            )}
             <div
               className="pointer-events-none absolute bottom-5 top-12 z-40 w-px rounded-full bg-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.72)]"
               style={{ left: `calc(1rem + (100% - 2rem) * ${playheadPercent / 100})` }}
