@@ -54,27 +54,19 @@ const minSegmentDuration = 0.1;
 const regionColor = "rgba(251, 191, 36, 0)";
 const timelinePadding = 16;
 const zoomLevels = [1, 2, 4, 8] as const;
+const overviewPeakCount = 220;
 
 function formatTime(value: number) {
-  const safeValue = Math.max(0, value);
-  const minutes = Math.floor(safeValue / 60);
-  const seconds = Math.floor(safeValue % 60);
-  const milliseconds = Math.round((safeValue - Math.floor(safeValue)) * 1000);
-  const base = `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
-  return milliseconds > 0 ? `${base}.${milliseconds.toString().padStart(3, "0")}` : base;
-}
-
-function formatRulerTime(value: number) {
   const safeValue = Math.max(0, Math.floor(value));
   const hours = Math.floor(safeValue / 3600);
   const minutes = Math.floor((safeValue % 3600) / 60);
   const seconds = safeValue % 60;
 
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-  }
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
 
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+function formatRulerTime(value: number) {
+  return formatTime(value);
 }
 
 function getRulerTickStep(duration: number, width: number) {
@@ -121,6 +113,10 @@ function buildRulerTicks(duration: number, width: number) {
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
+}
+
+function normalizeOverviewPeaks(peaks: Array<number[]>) {
+  return (peaks[0] ?? []).map((peak) => clamp(Math.abs(peak), 0.06, 1));
 }
 
 function isEditableTarget(target: EventTarget | null) {
@@ -172,6 +168,7 @@ export function AudioWaveformEditor({
   const [timelineViewportWidth, setTimelineViewportWidth] = useState(0);
   const [zoomLevel, setZoomLevel] = useState<(typeof zoomLevels)[number]>(1);
   const [viewportStart, setViewportStart] = useState(0);
+  const [overviewPeaks, setOverviewPeaks] = useState<number[]>([]);
 
   const selectedDuration = useMemo(() => Math.max(0, end - start), [end, start]);
   selectedDurationRef.current = selectedDuration;
@@ -314,6 +311,7 @@ export function AudioWaveformEditor({
     setError(null);
     setPlaying(false);
     setCurrentTime(0);
+    setOverviewPeaks([]);
     currentTimeRef.current = 0;
 
     const wave = WaveSurfer.create({
@@ -345,6 +343,7 @@ export function AudioWaveformEditor({
       setReady(true);
       setZoomLevel(1);
       setViewportStart(0);
+      setOverviewPeaks(normalizeOverviewPeaks(wave.exportPeaks({ channels: 1, maxLength: overviewPeakCount, precision: 1000 })));
       currentTimeRef.current = safeStart;
       setCurrentTime(safeStart);
       wave.setTime(safeStart);
@@ -669,39 +668,8 @@ export function AudioWaveformEditor({
             Поставьте playhead на нужный момент и выберите длительность фрагмента. Пробел — Play/Pause.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="rounded-full border border-cyan-200/40 bg-cyan-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_26px_rgba(103,232,249,0.16)]">
-            {formatTime(currentTime)} / {duration ? formatTime(duration) : "..."}
-          </div>
-          <div className="inline-flex items-center overflow-hidden rounded-full border border-white/15 bg-slate-950/60 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-            <button
-              type="button"
-              className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
-              onClick={() => changeZoom("out")}
-              disabled={!ready || zoomLevel === zoomLevels[0]}
-            >
-              −
-            </button>
-            <span className="min-w-12 px-2 text-center text-[11px] font-extrabold tabular-nums text-cyan-100">
-              {zoomLevel}x
-            </span>
-            <button
-              type="button"
-              className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
-              onClick={() => changeZoom("in")}
-              disabled={!ready || zoomLevel === zoomLevels[zoomLevels.length - 1]}
-            >
-              +
-            </button>
-            <button
-              type="button"
-              className="rounded-full px-3 py-1.5 text-xs font-extrabold text-cyan-950 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-slate-500 enabled:bg-cyan-50"
-              onClick={fitTimeline}
-              disabled={!ready || zoomLevel === 1}
-            >
-              Весь трек
-            </button>
-          </div>
+        <div className="rounded-full border border-cyan-200/40 bg-cyan-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_26px_rgba(103,232,249,0.16)]">
+          {formatTime(currentTime)} / {duration ? formatTime(duration) : "..."}
         </div>
       </div>
 
@@ -717,9 +685,40 @@ export function AudioWaveformEditor({
             <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-300">
               Overview
             </span>
-            <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold tabular-nums text-slate-200">
-              {formatTime(viewportStart)} — {formatTime(viewportEnd)}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold tabular-nums text-slate-200">
+                {formatTime(viewportStart)} — {formatTime(viewportEnd)}
+              </span>
+              <div className="inline-flex items-center overflow-hidden rounded-full border border-white/15 bg-slate-950/70 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+                  onClick={() => changeZoom("out")}
+                  disabled={!ready || zoomLevel === zoomLevels[0]}
+                >
+                  −
+                </button>
+                <span className="min-w-12 px-2 text-center text-[11px] font-extrabold tabular-nums text-cyan-100">
+                  {zoomLevel}x
+                </span>
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+                  onClick={() => changeZoom("in")}
+                  disabled={!ready || zoomLevel === zoomLevels[zoomLevels.length - 1]}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-cyan-950 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-slate-500 enabled:bg-cyan-50"
+                  onClick={fitTimeline}
+                  disabled={!ready || zoomLevel === 1}
+                >
+                  Весь трек
+                </button>
+              </div>
+            </div>
           </div>
           <button
             type="button"
@@ -729,7 +728,19 @@ export function AudioWaveformEditor({
             onPointerDown={handleOverviewPointerDown}
             onPointerMove={handleOverviewPointerMove}
           >
-            <div className="pointer-events-none absolute inset-x-3 top-1/2 h-px -translate-y-1/2 bg-white/18" />
+            <div className="pointer-events-none absolute inset-x-3 inset-y-2 flex items-center gap-px">
+              {overviewPeaks.length > 0 ? (
+                overviewPeaks.map((peak, index) => (
+                  <span
+                    key={`${index}-${peak.toFixed(3)}`}
+                    className="min-w-px flex-1 rounded-full bg-gradient-to-t from-emerald-500/55 via-teal-300/75 to-emerald-100/90 shadow-[0_0_8px_rgba(45,212,191,0.12)]"
+                    style={{ height: `${Math.max(10, peak * 100)}%` }}
+                  />
+                ))
+              ) : (
+                <span className="h-px flex-1 bg-white/18" />
+              )}
+            </div>
             <div className="pointer-events-none absolute inset-y-2 rounded-md border-l border-r border-cyan-100/70 bg-cyan-200/[0.12] shadow-[0_0_18px_rgba(103,232,249,0.18)]"
               style={{
                 left: `calc(0.75rem + (100% - 1.5rem) * ${segmentStartPercent / 100})`,
@@ -925,16 +936,22 @@ export function AudioWaveformEditor({
           </div>
         </div>
 
-        <div className="flex justify-end">
-          <button
-            type="button"
-            className="btn btn-primary disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-800 disabled:text-slate-200 disabled:shadow-none"
-            onClick={() => void saveSegments()}
-            disabled={saving || !questionId}
-          >
-            <Save size={18} />
-            {saving ? "Сохраняю..." : questionId ? "Применить настройки" : "Нарезки доступны после сохранения"}
-          </button>
+        <div className="flex flex-col items-end gap-2">
+          {questionId ? (
+            <button
+              type="button"
+              className="btn btn-primary disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-800 disabled:text-slate-200 disabled:shadow-none"
+              onClick={() => void saveSegments()}
+              disabled={saving}
+            >
+              <Save size={18} />
+              {saving ? "Сохраняю..." : "Применить настройки"}
+            </button>
+          ) : (
+            <p className="max-w-md rounded-2xl border border-white/[0.10] bg-white/[0.04] px-3 py-2 text-right text-xs font-semibold leading-5 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+              Нарезки будут доступны после сохранения вопроса.
+            </p>
+          )}
         </div>
       </div>
     </div>
