@@ -33,17 +33,24 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
     const formData = new FormData();
     formData.set("kind", kind);
     formData.set("file", file);
-    const response = await fetch("/api/upload", { method: "POST", body: formData });
-    const payload = (await response.json()) as { path?: string; error?: string };
-    setLoading(false);
-    if (!response.ok || !payload.path) {
-      const message = payload.error ?? "Не удалось загрузить файл";
+    try {
+      const response = await fetch("/api/upload", { method: "POST", body: formData });
+      const payload = (await response.json()) as { path?: string; error?: string };
+      if (!response.ok || !payload.path) {
+        const message = payload.error ?? "Не удалось загрузить файл";
+        setError(message);
+        onUploadStateChange?.({ loading: false, error: message });
+        return;
+      }
+      onUploadStateChange?.({ loading: false, error: null });
+      onChange(payload.path);
+    } catch {
+      const message = "Ошибка соединения. Выберите файл ещё раз.";
       setError(message);
       onUploadStateChange?.({ loading: false, error: message });
-      return;
+    } finally {
+      setLoading(false);
     }
-    onUploadStateChange?.({ loading: false, error: null });
-    onChange(payload.path);
   }
 
   function validateCover(file: File) {
@@ -60,6 +67,7 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
   }
 
   function handleFile(file: File) {
+    if (loading) return;
     if (kind !== "cover") {
       if (kind === "audio") {
         const nextPreview = URL.createObjectURL(file);
@@ -115,6 +123,7 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
       <button
         type="button"
         className="flex w-full min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-black/[0.12] bg-white/70 p-4 text-center transition hover:border-primary/35 hover:bg-white md:p-5"
+        disabled={loading}
         onClick={() => inputRef.current?.click()}
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {

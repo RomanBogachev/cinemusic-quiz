@@ -48,7 +48,8 @@ type AudioWaveformEditorProps = {
   uploadStatus?: "idle" | "uploading" | "error" | "done";
   uploadError?: string | null;
   onRangeChange?: (range: { start: number; end: number }) => void;
-  onSaved?: () => void;
+  expectedUpdatedAt?: string;
+  onSaved?: (updatedAt: string) => void;
 };
 
 const segmentDurations = [
@@ -149,6 +150,7 @@ export function AudioWaveformEditor({
   uploadStatus = "idle",
   uploadError = null,
   onRangeChange,
+  expectedUpdatedAt,
   onSaved
 }: AudioWaveformEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -729,18 +731,23 @@ export function AudioWaveformEditor({
       return;
     }
     setSaving(true);
-    const response = await fetch("/api/audio/segments", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ questionId, startTime: startRef.current, endTime: endRef.current })
-    });
-    const payload = (await response.json()) as { error?: string };
-    setSaving(false);
-    if (!response.ok) {
-      setError(payload.error ?? "Не удалось сохранить нарезки");
-      return;
+    try {
+      const response = await fetch("/api/audio/segments", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ questionId, expectedUpdatedAt, startTime: startRef.current, endTime: endRef.current })
+      });
+      const payload = (await response.json()) as { error?: string; question: { updatedAt: string } };
+      if (!response.ok) {
+        setError(payload.error ?? "Не удалось сохранить нарезки");
+        return;
+      }
+      onSaved?.(payload.question.updatedAt);
+    } catch {
+      setError("Не удалось сохранить нарезки. Проверьте соединение.");
+    } finally {
+      setSaving(false);
     }
-    onSaved?.();
   }
 
   return (

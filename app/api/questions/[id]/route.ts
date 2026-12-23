@@ -4,13 +4,13 @@ import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { prisma } from "@/lib/prisma";
 import { ready } from "@/lib/ready";
 import { questionUpdateSchema } from "@/lib/validation";
-import { removePublicUpload } from "@/lib/files";
+import { Prisma } from "@prisma/client";
 import { trimVideoSegment } from "@/lib/videoProcessing";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_request: NextRequest, { params }: { params: { id: string } }) {
-  const authError = requireAdmin();
+  const authError = await requireAdmin();
   if (authError) return authError;
 
   const question = await prisma.question.findUnique({ where: { id: params.id }, include: { topicCard: true } });
@@ -21,10 +21,10 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
-  const authError = requireAdmin();
+  const authError = await requireAdmin();
   if (authError) return authError;
 
-  const body = (await request.json()) as { topicCardId?: string; mediaType?: string };
+  const body = (await request.json()) as { topicCardId?: string; mediaType?: string; expectedUpdatedAt?: string };
   const existingQuestion = await prisma.question.findUnique({
     where: { id: params.id },
     include: { topicCard: { include: { quizType: true } } },
@@ -32,6 +32,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   if (!existingQuestion) {
     return NextResponse.json({ error: "Вопрос не найден" }, { status: 404 });
   }
+
+  const conflict = () =>
+    NextResponse.json(
+      { error: "Вопрос уже изменён. Скопируйте свои правки и обновите страницу перед повтором." },
+      { status: 409 },
+    );
+  if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== existingQuestion.updatedAt.toISOString())
+    return conflict();
 
   const nextTopic =
     body.topicCardId && body.topicCardId !== existingQuestion.topicCardId
@@ -95,7 +103,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     }
 
     const question = await prisma.$transaction(async (tx) => {
-      const q = await tx.question.update({ where: { id: params.id }, data });
+      const q = await tx.question.update({ where: { id: params.id, updatedAt: existingQuestion.updatedAt }, data });
       if (existingQuestion.topicCardId !== q.topicCardId)
         await tx.topicCard.updateMany({
           where: { id: existingQuestion.topicCardId, questions: { none: {} } },
@@ -104,35 +112,24 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       if (!ready(q)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
       return q;
     });
-    if (trimmedVideo) {
-      await removePublicUpload(trimmedVideo.inputPublicPath);
-      if (existingQuestion.mediaFilePath !== trimmedVideo.inputPublicPath) {
-        await removePublicUpload(existingQuestion.mediaFilePath);
-      }
-    }
-    return NextResponse.json(question);
+    // Other questions may still refer to either source. Detach without reclaiming shared files.
+    return NextResponse.json({ ...question, ready: ready(question) });
   } catch (error) {
-    if (trimmedVideo) {
-      await removePublicUpload(trimmedVideo.outputPublicPath);
-    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return conflict();
     const message = error instanceof Error ? error.message : "Не удалось сохранить вопрос";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
 
 export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
-  const authError = requireAdmin();
+  const authError = await requireAdmin();
   if (authError) return authError;
-  const question = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const removed = await tx.question.delete({ where: { id: params.id } });
     await tx.topicCard.updateMany({
       where: { id: removed.topicCardId, questions: { none: {} } },
       data: { published: false },
     });
-    return removed;
   });
-  if (question.mediaType === "video") {
-    await removePublicUpload(question.mediaFilePath);
-  }
   return NextResponse.json({ ok: true });
 }

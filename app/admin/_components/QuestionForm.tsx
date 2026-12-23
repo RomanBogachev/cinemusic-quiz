@@ -1,5 +1,6 @@
 "use client";
 
+import { useEditGuard } from "./useEditGuard";
 import { Brief, readBrief } from "./Brief";
 import type { Question } from "@prisma/client";
 import { Save } from "lucide-react";
@@ -32,7 +33,9 @@ type QuestionFormProps = {
   initialTopicId?: string;
   lockedTopicId?: string;
   existingAnswerCandidates?: ExistingAnswerCandidate[];
-  onSaved?: (payload: { id?: string; topicCardId?: string }) => void;
+  workspace?: "edit" | "fill";
+  pending?: boolean;
+  onSaved?: (payload: { id?: string; topicCardId?: string; ready?: boolean }, advance?: boolean) => void;
 };
 
 function normalizeAnswer(value: string) {
@@ -51,8 +54,13 @@ export function QuestionForm({
   lockedTopicId,
   existingAnswerCandidates = [],
   onSaved,
+  workspace,
+  pending,
 }: QuestionFormProps) {
   const router = useRouter();
+  const { mark, changed } = useEditGuard();
+  const [version, setVersion] = useState(question?.updatedAt.toISOString());
+  const fill = workspace === "fill" && question?.mediaType !== "text";
   const answerInputId = useId();
   const [topicCardId, setTopicCardId] = useState(
     lockedTopicId ?? question?.topicCardId ?? initialTopicId ?? topics[0]?.id ?? "",
@@ -67,7 +75,7 @@ export function QuestionForm({
   const [audioStart, setAudioStart] = useState(question?.audioStart?.toString() ?? "0");
   const [audioEnd, setAudioEnd] = useState(question?.audioEnd?.toString() ?? "");
   const [audioPreviewSrc, setAudioPreviewSrc] = useState<string | null>(null);
-  const [audioUploadState, setAudioUploadState] = useState<{ loading: boolean; error: string | null }>({
+  const [uploadState, setUploadState] = useState<{ loading: boolean; error: string | null }>({
     loading: false,
     error: null,
   });
@@ -124,282 +132,348 @@ export function QuestionForm({
       setError("Дождитесь загрузки видео и таймлайна перед сохранением.");
       return;
     }
-    if (mediaType === "audio" && audioUploadState.loading) {
-      setError("Дождитесь завершения фоновой загрузки аудио перед сохранением вопроса.");
+    if (uploadState.loading) {
+      setError("Дождитесь завершения загрузки файла перед сохранением вопроса.");
       return;
     }
-    if (mediaType === "audio" && audioUploadState.error && mediaFilePath) {
-      setError(audioUploadState.error);
+    if (uploadState.error) {
+      setError(uploadState.error);
       return;
     }
 
+    if (loading || pending) return;
+    const advance = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "next";
+    if (advance && mediaType !== "text" && !mediaFilePath) {
+      setError("Добавьте файл или пропустите вопрос.");
+      return;
+    }
     setLoading(true);
     setError(null);
-    const response = await fetch(question ? `/api/questions/${question.id}` : "/api/questions", {
-      method: question ? "PATCH" : "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        topicCardId,
-        title: new FormData(event.currentTarget).get("prompt") || null,
-        metadata: readBrief(event.currentTarget, mediaType === "text"),
-        answer,
-        mediaType,
-        mediaFilePath: mediaFilePath || null,
-        sortOrder,
-        audioStart: mediaType === "audio" ? audioStart : null,
-        audioEnd: mediaType === "audio" ? audioEnd : null,
-        videoStart: mediaType === "video" ? videoStart : null,
-        videoEnd: mediaType === "video" ? videoEnd : null,
-      }),
-    });
-    const payload = (await response.json()) as { id?: string; topicCardId?: string; error?: string };
-    setLoading(false);
-    if (!response.ok) {
-      setError(payload.error ?? "Не удалось сохранить");
-      return;
+    try {
+      const response = await fetch(question ? `/api/questions/${question.id}` : "/api/questions", {
+        method: question ? "PATCH" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedUpdatedAt: version,
+          topicCardId,
+          title: new FormData(event.currentTarget).get("prompt") || null,
+          metadata: fill ? undefined : readBrief(event.currentTarget, mediaType === "text"),
+          answer,
+          mediaType,
+          mediaFilePath: mediaFilePath || null,
+          sortOrder,
+          audioStart: mediaType === "audio" ? audioStart : null,
+          audioEnd: mediaType === "audio" ? audioEnd : null,
+          videoStart: mediaType === "video" ? videoStart : null,
+          videoEnd: mediaType === "video" ? videoEnd : null,
+        }),
+      });
+      const payload = (await response.json()) as { id?: string; topicCardId?: string; error?: string; ready?: boolean };
+      if (!response.ok) {
+        setError(payload.error ?? "Не удалось сохранить");
+        return;
+      }
+      mark(false);
+      if (onSaved) {
+        onSaved(payload, advance);
+        return;
+      }
+      router.push(`/admin/topics/${payload.topicCardId ?? topicCardId}`);
+      router.refresh();
+    } catch {
+      setError("Нет ответа сервера. Правки сохранены в форме.");
+    } finally {
+      setLoading(false);
     }
-    if (onSaved) {
-      onSaved(payload);
-      return;
-    }
-    router.push(`/admin/topics/${payload.topicCardId ?? topicCardId}`);
-    router.refresh();
   }
 
   return (
     <form
       onSubmit={submit}
+      onChangeCapture={() => mark()}
+      onPointerDownCapture={(e) => {
+        if ((e.target as HTMLElement).closest("[data-timeline]")) mark();
+      }}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          e.currentTarget.requestSubmit();
+        }
+      }}
       className="w-full min-w-0 overflow-hidden rounded-[30px] border border-white/70 bg-white/[0.90] p-4 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.82)] backdrop-blur md:p-6"
     >
-      <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]">
-        <div className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-50/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] md:p-5">
-          <div className="grid gap-4 lg:grid-cols-2">
-            {lockedTopicId && selectedTopic ? (
-              <div>
-                <span className="mb-1.5 block text-xs font-semibold text-muted">Выбранная тема</span>
-                <div
-                  className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${getCategoryCardClassName(selectedTopic.quizType.type)}`}
-                >
-                  <div className="text-sm font-bold text-foreground">{selectedTopic.title}</div>
-                  <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted">{selectedTopic.description}</p>
-                </div>
-              </div>
-            ) : (
-              <label>
-                <span className="mb-1.5 block text-xs font-semibold text-muted">Тема</span>
-                <select
-                  className="input text-sm"
-                  value={topicCardId}
-                  onChange={(event) => {
-                    const nextTopicId = event.target.value;
-                    setTopicCardId(nextTopicId);
-                    const nextTopic = topics.find((topic) => topic.id === nextTopicId);
-                    if (nextTopic && question?.mediaType !== "text")
-                      setMediaType(getMediaTypeFromQuizType(nextTopic.quizType.type));
-                  }}
-                >
-                  {topics.map((topic) => (
-                    <option key={topic.id} value={topic.id}>
-                      {topic.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <div>
-              <span className="mb-1.5 block text-xs font-semibold text-muted">Тип медиа</span>
-              <div
-                className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${selectedTopic ? getCategoryCardClassName(selectedTopic.quizType.type) : "border-black/[0.06] bg-primary/[0.06]"}`}
-              >
-                <div
-                  className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${selectedTopic ? getCategoryBadgeClassName(selectedTopic.quizType.type) : "border-primary/20 bg-primary/10 text-primary"}`}
-                >
-                  Тип медиа: {MEDIA_TYPE_LABELS[mediaType]}
-                </div>
-                {selectedTopic && (
-                  <p className="mt-2 text-xs leading-5 text-muted">
-                    {getMediaTypeDescription(getCategoryDisplayName(selectedTopic.quizType.type), expectedMediaType)}
-                  </p>
-                )}
-                {mediaMismatch && (
-                  <p className="mt-2 text-xs leading-5 text-warning">
-                    У этого существующего вопроса тип медиа отличается от категории темы. При смене темы тип будет
-                    выбран автоматически.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="relative">
-            {!question && (
-              <label className="block">
-                <input
-                  type="checkbox"
-                  checked={mediaType === "text"}
-                  onChange={(e) => {
-                    setMediaType(e.target.checked ? "text" : expectedMediaType);
-                    setMediaFilePath("");
-                  }}
-                />{" "}
-                Текстовый вопрос
-              </label>
-            )}
-            <label>
-              Формулировка
-              <input
-                className="input mb-3"
-                name="prompt"
-                defaultValue={question?.title ?? ""}
-                required={mediaType === "text"}
-              />
-            </label>
-            <label htmlFor={answerInputId} className="mb-1.5 block text-xs font-semibold text-muted">
-              Правильный ответ
-            </label>
-            <input
-              id={answerInputId}
-              className="input text-sm"
-              value={answer}
-              onChange={(event) => setAnswer(event.target.value)}
-              onBlur={() => {
-                window.setTimeout(() => setAnswerFocused(false), 120);
-              }}
-              onFocus={() => setAnswerFocused(true)}
-              autoComplete="off"
-              required
-            />
-            {answerFocused && similarAnswers.length > 0 && (
-              <div className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-amber-300/30 bg-white/95 text-sm shadow-floating backdrop-blur">
-                <div className="border-b border-amber-200/45 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900">
-                  Похожие ответы уже есть
-                </div>
-                <div className="max-h-72 overflow-y-auto">
-                  {similarAnswers.map((candidate) => (
-                    <div
-                      key={candidate.id}
-                      className="border-b border-black/[0.05] px-3 py-2.5 transition hover:bg-amber-50/45 last:border-b-0"
-                    >
-                      <div className="font-bold text-foreground">{candidate.answer}</div>
-                      <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs leading-5 text-muted">
-                        <span>
-                          Тема:{" "}
-                          <Link
-                            href={`/admin/topics/${candidate.topicId}`}
-                            className="font-semibold text-primary hover:underline"
-                          >
-                            {candidate.topicTitle}
-                          </Link>
-                        </span>
-                        {candidate.categoryType && (
-                          <span>Категория: {getCategoryDisplayName(candidate.categoryType)}</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {mediaType !== "text" && (
-          <aside className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-950/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.70)] md:p-5">
-            <div className="min-w-0">
-              <span className="mb-1.5 block text-xs font-semibold text-muted">Медиафайл</span>
-              <MediaUploadField
-                kind={uploadKind}
-                value={mediaFilePath}
-                onChange={setMediaFilePath}
-                onLocalPreviewChange={mediaType === "audio" ? setAudioPreviewSrc : undefined}
-                onUploadStateChange={mediaType === "audio" ? setAudioUploadState : undefined}
-              />
-            </div>
-
-            {mediaType === "audio" && (
-              <div className="grid gap-3">
-                {audioEditorSrc && (
-                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold leading-5 text-emerald-900">
-                    Фрагмент выбирается на timeline ниже и сохраняется автоматически как start/end. Ручные поля начала и
-                    конца больше не нужны.
-                  </div>
-                )}
-                {!audioEditorSrc && (
-                  <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
-                    Загрузите аудиофайл, чтобы сразу открыть waveform и выбрать стартовый фрагмент.
-                  </div>
-                )}
-              </div>
-            )}
-
-            {mediaType === "video" && !mediaFilePath && (
-              <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
-                Загрузите mp4-файл, чтобы открыть таймлайн и выбрать фрагмент для проигрывания в квизе.
-              </div>
-            )}
-            {mediaFilePath && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setMediaFilePath("");
-                  setAudioPreviewSrc(null);
-                }}
-              >
-                Убрать файл из вопроса
-              </button>
-            )}
-          </aside>
-        )}
-      </div>
-
-      <Brief value={question?.metadata} text={mediaType === "text"} />
-      {mediaType === "audio" && audioEditorSrc && (
-        <div className="mt-6 min-w-0">
-          <AudioWaveformEditor
-            questionId={question?.id}
-            src={audioEditorSrc}
-            initialStart={Number(audioStart) || question?.audioStart || 0}
-            initialEnd={audioEnd ? Number(audioEnd) : question?.audioEnd}
-            uploadStatus={
-              audioUploadState.loading
-                ? "uploading"
-                : audioUploadState.error
-                  ? "error"
-                  : mediaFilePath
-                    ? "done"
-                    : "idle"
+      <fieldset disabled={loading || pending} className="min-w-0">
+        {fill && <Brief compact value={question?.metadata} text={false} />}
+        <div
+          className={
+            workspace ? "grid min-w-0 gap-3" : "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]"
+          }
+        >
+          <div
+            className={
+              fill
+                ? "hidden"
+                : "grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-50/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] md:p-5"
             }
-            uploadError={audioUploadState.error}
-            onRangeChange={({ start, end }) => {
-              setAudioStart(start.toString());
-              setAudioEnd(end.toString());
-            }}
-            onSaved={() => router.refresh()}
-          />
-        </div>
-      )}
+          >
+            {!workspace && (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {lockedTopicId && selectedTopic ? (
+                  <div>
+                    <span className="mb-1.5 block text-xs font-semibold text-muted">Выбранная тема</span>
+                    <div
+                      className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${getCategoryCardClassName(selectedTopic.quizType.type)}`}
+                    >
+                      <div className="text-sm font-bold text-foreground">{selectedTopic.title}</div>
+                      <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted">{selectedTopic.description}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <label>
+                    <span className="mb-1.5 block text-xs font-semibold text-muted">Тема</span>
+                    <select
+                      className="input text-sm"
+                      value={topicCardId}
+                      onChange={(event) => {
+                        const nextTopicId = event.target.value;
+                        setTopicCardId(nextTopicId);
+                        const nextTopic = topics.find((topic) => topic.id === nextTopicId);
+                        if (nextTopic && question?.mediaType !== "text")
+                          setMediaType(getMediaTypeFromQuizType(nextTopic.quizType.type));
+                      }}
+                    >
+                      {topics.map((topic) => (
+                        <option key={topic.id} value={topic.id}>
+                          {topic.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <div>
+                  <span className="mb-1.5 block text-xs font-semibold text-muted">Тип медиа</span>
+                  <div
+                    className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${selectedTopic ? getCategoryCardClassName(selectedTopic.quizType.type) : "border-black/[0.06] bg-primary/[0.06]"}`}
+                  >
+                    <div
+                      className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${selectedTopic ? getCategoryBadgeClassName(selectedTopic.quizType.type) : "border-primary/20 bg-primary/10 text-primary"}`}
+                    >
+                      Тип медиа: {MEDIA_TYPE_LABELS[mediaType]}
+                    </div>
+                    {selectedTopic && (
+                      <p className="mt-2 text-xs leading-5 text-muted">
+                        {getMediaTypeDescription(
+                          getCategoryDisplayName(selectedTopic.quizType.type),
+                          expectedMediaType,
+                        )}
+                      </p>
+                    )}
+                    {mediaMismatch && (
+                      <p className="mt-2 text-xs leading-5 text-warning">
+                        У этого существующего вопроса тип медиа отличается от категории темы. При смене темы тип будет
+                        выбран автоматически.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className="relative">
+              {!question && (
+                <label className="block">
+                  <input
+                    type="checkbox"
+                    checked={mediaType === "text"}
+                    onChange={(e) => {
+                      setMediaType(e.target.checked ? "text" : expectedMediaType);
+                      setMediaFilePath("");
+                    }}
+                  />{" "}
+                  Текстовый вопрос
+                </label>
+              )}
+              <label>
+                Формулировка
+                <input
+                  className="input mb-3"
+                  name="prompt"
+                  defaultValue={question?.title ?? ""}
+                  required={mediaType === "text"}
+                />
+              </label>
+              <label htmlFor={answerInputId} className="mb-1.5 block text-xs font-semibold text-muted">
+                Правильный ответ
+              </label>
+              <input
+                id={answerInputId}
+                className="input text-sm"
+                value={answer}
+                onChange={(event) => setAnswer(event.target.value)}
+                onBlur={() => {
+                  window.setTimeout(() => setAnswerFocused(false), 120);
+                }}
+                onFocus={() => setAnswerFocused(true)}
+                autoComplete="off"
+                required
+              />
+              {answerFocused && similarAnswers.length > 0 && (
+                <div className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-amber-300/30 bg-white/95 text-sm shadow-floating backdrop-blur">
+                  <div className="border-b border-amber-200/45 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900">
+                    Похожие ответы уже есть
+                  </div>
+                  <div className="max-h-72 overflow-y-auto">
+                    {similarAnswers.map((candidate) => (
+                      <div
+                        key={candidate.id}
+                        className="border-b border-black/[0.05] px-3 py-2.5 transition hover:bg-amber-50/45 last:border-b-0"
+                      >
+                        <div className="font-bold text-foreground">{candidate.answer}</div>
+                        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs leading-5 text-muted">
+                          <span>
+                            Тема:{" "}
+                            <Link
+                              href={`/admin/topics/${candidate.topicId}`}
+                              className="font-semibold text-primary hover:underline"
+                            >
+                              {candidate.topicTitle}
+                            </Link>
+                          </span>
+                          {candidate.categoryType && (
+                            <span>Категория: {getCategoryDisplayName(candidate.categoryType)}</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
 
-      {mediaType === "video" && mediaFilePath && (
-        <div className="mt-6 min-w-0">
-          <VideoTrimmer
-            src={mediaFilePath}
-            initialStart={Number(videoStart)}
-            initialEnd={Number(videoEnd)}
-            onReadyChange={setVideoReady}
-            onChange={({ start, end }) => {
-              setVideoStart(start.toString());
-              setVideoEnd(end.toString());
-            }}
-          />
+          {mediaType !== "text" && (
+            <aside className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-950/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.70)] md:p-5">
+              <div className="min-w-0">
+                <span className="mb-1.5 block text-xs font-semibold text-muted">Медиафайл</span>
+                <MediaUploadField
+                  kind={uploadKind}
+                  value={mediaFilePath}
+                  onChange={(path) => {
+                    mark();
+                    setMediaFilePath(path);
+                  }}
+                  onLocalPreviewChange={mediaType === "audio" ? setAudioPreviewSrc : undefined}
+                  onUploadStateChange={(state) => {
+                    mark();
+                    setUploadState(state);
+                  }}
+                />
+              </div>
+
+              {mediaType === "image" && mediaFilePath && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={mediaFilePath}
+                  alt="Предпросмотр вопроса"
+                  className="mx-auto max-h-80 max-w-full object-contain"
+                />
+              )}
+              {mediaType === "audio" && (
+                <div className="grid gap-3">
+                  {audioEditorSrc && (
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold leading-5 text-emerald-900">
+                      Фрагмент выбирается на timeline ниже и сохраняется автоматически как start/end. Ручные поля начала
+                      и конца больше не нужны.
+                    </div>
+                  )}
+                  {!audioEditorSrc && (
+                    <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
+                      Загрузите аудиофайл, чтобы сразу открыть waveform и выбрать стартовый фрагмент.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {mediaType === "video" && !mediaFilePath && (
+                <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
+                  Загрузите mp4-файл, чтобы открыть таймлайн и выбрать фрагмент для проигрывания в квизе.
+                </div>
+              )}
+              {mediaFilePath && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    mark();
+                    setUploadState({ loading: false, error: null });
+                    setMediaFilePath("");
+                    setAudioPreviewSrc(null);
+                  }}
+                >
+                  Убрать файл из вопроса
+                </button>
+              )}
+            </aside>
+          )}
         </div>
-      )}
-      {error && <p className="mt-4 text-sm text-danger">{error}</p>}
-      <div className="mt-5 flex justify-end border-t border-black/[0.06] pt-4">
-        <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={loading}>
-          <Save size={18} />
-          {loading ? "Сохраняю..." : "Сохранить вопрос"}
-        </button>
-      </div>
+
+        {!fill && <Brief value={question?.metadata} text={mediaType === "text"} />}
+        {mediaType === "audio" && audioEditorSrc && (
+          <div data-timeline className="mt-6 min-w-0">
+            <AudioWaveformEditor
+              expectedUpdatedAt={version}
+              questionId={question?.mediaFilePath === mediaFilePath ? question?.id : undefined}
+              src={audioEditorSrc}
+              initialStart={Number(audioStart) || question?.audioStart || 0}
+              initialEnd={audioEnd ? Number(audioEnd) : question?.audioEnd}
+              uploadStatus={
+                uploadState.loading ? "uploading" : uploadState.error ? "error" : mediaFilePath ? "done" : "idle"
+              }
+              uploadError={uploadState.error}
+              onRangeChange={({ start, end }) => {
+                setAudioStart(start.toString());
+                setAudioEnd(end.toString());
+              }}
+              onSaved={setVersion}
+            />
+          </div>
+        )}
+
+        {mediaType === "video" && mediaFilePath && (
+          <div data-timeline className="mt-6 min-w-0">
+            <VideoTrimmer
+              src={mediaFilePath}
+              initialStart={Number(videoStart)}
+              initialEnd={Number(videoEnd)}
+              onReadyChange={setVideoReady}
+              onChange={({ start, end }) => {
+                setVideoStart(start.toString());
+                setVideoEnd(end.toString());
+              }}
+            />
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="mt-4 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+          {changed && <span className="mr-auto text-sm text-muted">Есть несохранённые изменения</span>}
+          <button
+            type="submit"
+            className={workspace ? "btn" : "btn btn-primary w-full sm:w-auto"}
+            disabled={loading || uploadState.loading}
+          >
+            <Save size={18} />
+            {loading ? "Сохраняю..." : "Сохранить вопрос"}
+          </button>
+          {workspace && (
+            <button type="submit" className="btn btn-primary" value="next" disabled={loading || uploadState.loading}>
+              Сохранить и далее
+            </button>
+          )}
+        </div>
+      </fieldset>
     </form>
   );
 }
