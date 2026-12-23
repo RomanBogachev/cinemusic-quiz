@@ -1,3 +1,4 @@
+import { CardGrid } from "@/components/CardGrid";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AuthRequiredCard } from "@/components/AuthRequiredCard";
@@ -31,7 +32,7 @@ export default async function CategoryPage({ params }: { params: { type: string 
   return (
     <main className="relative min-h-screen overflow-hidden px-5 py-8 text-white md:px-10">
       <CinemaBackground variant="theater" />
-      <div className="relative z-10 mx-auto max-w-7xl">
+      <div className="quiz-menu relative z-10">
         <Link href="/" className="text-sm font-semibold uppercase tracking-[0.18em] text-amber-100/70 transition hover:text-amber-100">
           ← На главную
         </Link>
@@ -47,8 +48,8 @@ export default async function CategoryPage({ params }: { params: { type: string 
             <p className="mt-3 text-amber-50/70">Создайте первую тему в админке.</p>
           </div>
         ) : (
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {topics.map((topic, index) => (
+          <CardGrid>
+            {topics.map((topic) => (
               <TopicCard
                 key={topic.id}
                 id={topic.id}
@@ -56,10 +57,9 @@ export default async function CategoryPage({ params }: { params: { type: string 
                 description={topic.description}
                 coverImage={topic.coverImage}
                 questionCount={topic._count.questions}
-                index={index}
               />
             ))}
-          </div>
+          </CardGrid>
         )}
       </div>
     </main>

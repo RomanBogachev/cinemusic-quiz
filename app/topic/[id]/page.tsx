@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AuthRequiredCard } from "@/components/AuthRequiredCard";
 import { CinemaBackground } from "@/components/CinemaBackground";
@@ -38,14 +37,6 @@ export default async function TopicPage({ params }: { params: { id: string } }) 
     .map((question) => ({ ...question, mediaType: question.mediaType as QuestionMediaType }));
 
   return (
-    <main className="relative min-h-screen overflow-hidden text-white">
-      <CinemaBackground variant="theater" />
-      <div className="relative z-10 min-h-screen px-4 py-4 md:px-8">
-        <Link href={`/category/${topic.quizType.type}`} className="absolute left-4 top-4 z-30 text-sm font-semibold uppercase tracking-[0.18em] text-amber-100/70 transition hover:text-amber-100 md:left-8">
-          ← К темам
-        </Link>
-        <QuestionPlayer topicTitle={topic.title} questions={questions} />
-      </div>
-    </main>
+    <QuestionPlayer key={topic.id} topicId={topic.id} category={topic.quizType.type} topicTitle={topic.title} questions={questions} />
   );
 }
