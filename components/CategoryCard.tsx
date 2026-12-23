@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Clapperboard, ImageIcon, Music2 } from "lucide-react";
 import Link from "next/link";
 import type { CategoryMeta } from "@/lib/types";
@@ -12,8 +13,14 @@ export function CategoryCard({ category }: { category: CategoryMeta }) {
   const [Icon, caption] = formats[category.icon];
   return (
     <Link href={`/category/${category.type}`} className="quiz-card">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/formats/${category.type}.webp`} alt="" width="1448" height="1086" />
+      <Image
+        src={`/format-cover/${category.type}`}
+        alt=""
+        width={1448}
+        height={1086}
+        unoptimized
+        priority
+      />
       <div>
         <Icon aria-hidden="true" />
         <h2>{category.displayName}</h2>

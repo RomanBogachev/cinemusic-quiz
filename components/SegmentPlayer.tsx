@@ -86,7 +86,11 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
       message("Неверные границы фрагмента");
       return;
     }
-    if (!video) visualize(url);
+    if (!video) {
+      // Cancel pending playback before seeking, even when durations share a file.
+      if (restart) media.pause();
+      visualize(url);
+    }
     choose(d);
     if (media.getAttribute("src") !== url || media.error) {
       media.src = url;
@@ -137,10 +141,14 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
       ref.current = node;
     },
     onPlaying: () => {
+      if (ref.current?.paused) return;
       play(true);
       message("");
     },
-    onPause: () => play(false),
+    onPause: () => {
+      // A queued pause from the previous clip can arrive after play().
+      if (ref.current?.paused) play(false);
+    },
     onWaiting: () => message("Загрузка…"),
     onCanPlay: () => message(""),
     onEnded: () => {
