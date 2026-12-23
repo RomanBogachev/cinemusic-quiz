@@ -1,0 +1,5 @@
+BEGIN;
+ALTER TABLE "TopicCard" ADD COLUMN "published" BOOLEAN NOT NULL DEFAULT true, ADD COLUMN "externalId" TEXT;
+ALTER TABLE "TopicCard" ALTER COLUMN "published" SET DEFAULT false;
+ALTER TABLE "Question" ADD COLUMN "metadata" JSONB, ALTER COLUMN "mediaFilePath" DROP NOT NULL;
+COMMIT;

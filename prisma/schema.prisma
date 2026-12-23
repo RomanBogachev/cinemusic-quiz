@@ -18,6 +18,8 @@ model QuizType {
 }
 
 model TopicCard {
+  published   Boolean    @default(false)
+  externalId  String?
   id          String     @id @default(cuid())
   title       String
   description String
@@ -32,24 +34,25 @@ model TopicCard {
 }
 
 model Question {
-  id            String    @id @default(cuid())
-  topicCardId   String
-  topicCard     TopicCard @relation(fields: [topicCardId], references: [id], onDelete: Cascade)
-  title         String?
-  answer        String
-  mediaType     String
-  mediaFilePath String
-  sortOrder     Int       @default(0)
-  audioStart    Float?
-  audioEnd      Float?
-  audioOnePath  String?
+  id             String    @id @default(cuid())
+  topicCardId    String
+  topicCard      TopicCard @relation(fields: [topicCardId], references: [id], onDelete: Cascade)
+  title          String?
+  answer         String
+  mediaType      String
+  mediaFilePath  String?
+  metadata       Json?
+  sortOrder      Int       @default(0)
+  audioStart     Float?
+  audioEnd       Float?
+  audioOnePath   String?
   audioThreePath String?
-  audioFivePath String?
-  audioTenPath  String?
-  videoStart    Float?
-  videoEnd      Float?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  audioFivePath  String?
+  audioTenPath   String?
+  videoStart     Float?
+  videoEnd       Float?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([topicCardId])
   @@index([sortOrder])
