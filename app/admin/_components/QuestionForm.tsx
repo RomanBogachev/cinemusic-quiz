@@ -1,6 +1,6 @@
 "use client";
 
-import {Brief,readBrief} from "./Brief"
+import { Brief, readBrief } from "./Brief";
 import type { Question } from "@prisma/client";
 import { Save } from "lucide-react";
 import Link from "next/link";
@@ -44,19 +44,33 @@ function normalizeAnswer(value: string) {
     .replace(/\s+/g, " ");
 }
 
-export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, existingAnswerCandidates = [], onSaved }: QuestionFormProps) {
+export function QuestionForm({
+  topics,
+  question,
+  initialTopicId,
+  lockedTopicId,
+  existingAnswerCandidates = [],
+  onSaved,
+}: QuestionFormProps) {
   const router = useRouter();
   const answerInputId = useId();
-  const [topicCardId, setTopicCardId] = useState(lockedTopicId ?? question?.topicCardId ?? initialTopicId ?? topics[0]?.id ?? "");
+  const [topicCardId, setTopicCardId] = useState(
+    lockedTopicId ?? question?.topicCardId ?? initialTopicId ?? topics[0]?.id ?? "",
+  );
   const selectedTopic = useMemo(() => topics.find((topic) => topic.id === topicCardId), [topics, topicCardId]);
   const expectedMediaType = selectedTopic ? getMediaTypeFromQuizType(selectedTopic.quizType.type) : "image";
-  const [mediaType, setMediaType] = useState<QuestionMediaType>((question?.mediaType as QuestionMediaType | undefined) ?? expectedMediaType);
+  const [mediaType, setMediaType] = useState<QuestionMediaType>(
+    (question?.mediaType as QuestionMediaType | undefined) ?? expectedMediaType,
+  );
   const [answer, setAnswer] = useState(question?.answer ?? "");
   const [mediaFilePath, setMediaFilePath] = useState(question?.mediaFilePath ?? "");
   const [audioStart, setAudioStart] = useState(question?.audioStart?.toString() ?? "0");
   const [audioEnd, setAudioEnd] = useState(question?.audioEnd?.toString() ?? "");
   const [audioPreviewSrc, setAudioPreviewSrc] = useState<string | null>(null);
-  const [audioUploadState, setAudioUploadState] = useState<{ loading: boolean; error: string | null }>({ loading: false, error: null });
+  const [audioUploadState, setAudioUploadState] = useState<{ loading: boolean; error: string | null }>({
+    loading: false,
+    error: null,
+  });
   const [videoStart, setVideoStart] = useState(question?.videoStart?.toString() ?? "0");
   const [videoEnd, setVideoEnd] = useState(question?.videoEnd?.toString() ?? "10");
   const [sortOrder] = useState(question?.sortOrder?.toString() ?? "0");
@@ -66,8 +80,14 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
   const [answerFocused, setAnswerFocused] = useState(false);
 
   const uploadKind = mediaType === "image" ? "image" : mediaType === "audio" ? "audio" : "video";
-  const mediaMismatch = Boolean(mediaType!=="text" && question && selectedTopic && question.topicCardId === topicCardId && question.mediaType !== expectedMediaType);
-  const audioEditorSrc = mediaType === "audio" ? audioPreviewSrc ?? mediaFilePath : "";
+  const mediaMismatch = Boolean(
+    mediaType !== "text" &&
+    question &&
+    selectedTopic &&
+    question.topicCardId === topicCardId &&
+    question.mediaType !== expectedMediaType,
+  );
+  const audioEditorSrc = mediaType === "audio" ? (audioPreviewSrc ?? mediaFilePath) : "";
   const similarAnswers = useMemo(() => {
     const normalizedAnswer = normalizeAnswer(answer);
     if (normalizedAnswer.length < 3) return [];
@@ -89,7 +109,7 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
   }, [answer, existingAnswerCandidates, question?.id]);
 
   useEffect(() => {
-    if (!question || question.topicCardId !== topicCardId) {
+    if (question?.mediaType !== "text" && (!question || question.topicCardId !== topicCardId)) {
       setMediaType(expectedMediaType);
     }
   }, [expectedMediaType, question, topicCardId]);
@@ -108,11 +128,11 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
       setError("Дождитесь завершения фоновой загрузки аудио перед сохранением вопроса.");
       return;
     }
-    if (mediaType === "audio" && audioUploadState.error) {
+    if (mediaType === "audio" && audioUploadState.error && mediaFilePath) {
       setError(audioUploadState.error);
       return;
     }
-    
+
     setLoading(true);
     setError(null);
     const response = await fetch(question ? `/api/questions/${question.id}` : "/api/questions", {
@@ -120,16 +140,17 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         topicCardId,
-        title:new FormData(event.currentTarget).get("prompt")||null,metadata:readBrief(event.currentTarget,mediaType==="text"),
+        title: new FormData(event.currentTarget).get("prompt") || null,
+        metadata: readBrief(event.currentTarget, mediaType === "text"),
         answer,
         mediaType,
-        mediaFilePath:mediaFilePath||null,
+        mediaFilePath: mediaFilePath || null,
         sortOrder,
         audioStart: mediaType === "audio" ? audioStart : null,
         audioEnd: mediaType === "audio" ? audioEnd : null,
         videoStart: mediaType === "video" ? videoStart : null,
-        videoEnd: mediaType === "video" ? videoEnd : null
-      })
+        videoEnd: mediaType === "video" ? videoEnd : null,
+      }),
     });
     const payload = (await response.json()) as { id?: string; topicCardId?: string; error?: string };
     setLoading(false);
@@ -146,14 +167,19 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
   }
 
   return (
-    <form onSubmit={submit} className="w-full min-w-0 overflow-hidden rounded-[30px] border border-white/70 bg-white/[0.90] p-4 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.82)] backdrop-blur md:p-6">
+    <form
+      onSubmit={submit}
+      className="w-full min-w-0 overflow-hidden rounded-[30px] border border-white/70 bg-white/[0.90] p-4 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.82)] backdrop-blur md:p-6"
+    >
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]">
         <div className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-50/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] md:p-5">
           <div className="grid gap-4 lg:grid-cols-2">
             {lockedTopicId && selectedTopic ? (
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-muted">Выбранная тема</span>
-                <div className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${getCategoryCardClassName(selectedTopic.quizType.type)}`}>
+                <div
+                  className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${getCategoryCardClassName(selectedTopic.quizType.type)}`}
+                >
                   <div className="text-sm font-bold text-foreground">{selectedTopic.title}</div>
                   <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted">{selectedTopic.description}</p>
                 </div>
@@ -168,7 +194,8 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
                     const nextTopicId = event.target.value;
                     setTopicCardId(nextTopicId);
                     const nextTopic = topics.find((topic) => topic.id === nextTopicId);
-                    if (nextTopic) setMediaType(getMediaTypeFromQuizType(nextTopic.quizType.type));
+                    if (nextTopic && question?.mediaType !== "text")
+                      setMediaType(getMediaTypeFromQuizType(nextTopic.quizType.type));
                   }}
                 >
                   {topics.map((topic) => (
@@ -181,8 +208,12 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
             )}
             <div>
               <span className="mb-1.5 block text-xs font-semibold text-muted">Тип медиа</span>
-              <div className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${selectedTopic ? getCategoryCardClassName(selectedTopic.quizType.type) : "border-black/[0.06] bg-primary/[0.06]"}`}>
-                <div className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${selectedTopic ? getCategoryBadgeClassName(selectedTopic.quizType.type) : "border-primary/20 bg-primary/10 text-primary"}`}>
+              <div
+                className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${selectedTopic ? getCategoryCardClassName(selectedTopic.quizType.type) : "border-black/[0.06] bg-primary/[0.06]"}`}
+              >
+                <div
+                  className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${selectedTopic ? getCategoryBadgeClassName(selectedTopic.quizType.type) : "border-primary/20 bg-primary/10 text-primary"}`}
+                >
                   Тип медиа: {MEDIA_TYPE_LABELS[mediaType]}
                 </div>
                 {selectedTopic && (
@@ -192,16 +223,37 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
                 )}
                 {mediaMismatch && (
                   <p className="mt-2 text-xs leading-5 text-warning">
-                    У этого существующего вопроса тип медиа отличается от категории темы. При смене темы тип будет выбран автоматически.
+                    У этого существующего вопроса тип медиа отличается от категории темы. При смене темы тип будет
+                    выбран автоматически.
                   </p>
                 )}
               </div>
             </div>
           </div>
           <div className="relative">
-            {!question&&<label className="block"><input type="checkbox" checked={mediaType==="text"} onChange={e=>{setMediaType(e.target.checked?"text":expectedMediaType);setMediaFilePath("")}}/> Текстовый вопрос</label>}
-<label>Формулировка<input className="input mb-3" name="prompt" defaultValue={question?.title??""} required={mediaType==="text"}/></label>
-<label htmlFor={answerInputId} className="mb-1.5 block text-xs font-semibold text-muted">
+            {!question && (
+              <label className="block">
+                <input
+                  type="checkbox"
+                  checked={mediaType === "text"}
+                  onChange={(e) => {
+                    setMediaType(e.target.checked ? "text" : expectedMediaType);
+                    setMediaFilePath("");
+                  }}
+                />{" "}
+                Текстовый вопрос
+              </label>
+            )}
+            <label>
+              Формулировка
+              <input
+                className="input mb-3"
+                name="prompt"
+                defaultValue={question?.title ?? ""}
+                required={mediaType === "text"}
+              />
+            </label>
+            <label htmlFor={answerInputId} className="mb-1.5 block text-xs font-semibold text-muted">
               Правильный ответ
             </label>
             <input
@@ -218,19 +270,29 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
             />
             {answerFocused && similarAnswers.length > 0 && (
               <div className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-amber-300/30 bg-white/95 text-sm shadow-floating backdrop-blur">
-                <div className="border-b border-amber-200/45 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900">Похожие ответы уже есть</div>
+                <div className="border-b border-amber-200/45 bg-amber-50 px-3 py-2 text-xs font-extrabold text-amber-900">
+                  Похожие ответы уже есть
+                </div>
                 <div className="max-h-72 overflow-y-auto">
                   {similarAnswers.map((candidate) => (
-                    <div key={candidate.id} className="border-b border-black/[0.05] px-3 py-2.5 transition hover:bg-amber-50/45 last:border-b-0">
+                    <div
+                      key={candidate.id}
+                      className="border-b border-black/[0.05] px-3 py-2.5 transition hover:bg-amber-50/45 last:border-b-0"
+                    >
                       <div className="font-bold text-foreground">{candidate.answer}</div>
                       <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs leading-5 text-muted">
                         <span>
                           Тема:{" "}
-                          <Link href={`/admin/topics/${candidate.topicId}`} className="font-semibold text-primary hover:underline">
+                          <Link
+                            href={`/admin/topics/${candidate.topicId}`}
+                            className="font-semibold text-primary hover:underline"
+                          >
                             {candidate.topicTitle}
                           </Link>
                         </span>
-                        {candidate.categoryType && <span>Категория: {getCategoryDisplayName(candidate.categoryType)}</span>}
+                        {candidate.categoryType && (
+                          <span>Категория: {getCategoryDisplayName(candidate.categoryType)}</span>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -240,42 +302,57 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
           </div>
         </div>
 
-        {mediaType!=="text"&&<aside className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-950/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.70)] md:p-5">
-          <div className="min-w-0">
-            <span className="mb-1.5 block text-xs font-semibold text-muted">Медиафайл</span>
-            <MediaUploadField
-              kind={uploadKind}
-              value={mediaFilePath}
-              onChange={setMediaFilePath}
-              onLocalPreviewChange={mediaType === "audio" ? setAudioPreviewSrc : undefined}
-              onUploadStateChange={mediaType === "audio" ? setAudioUploadState : undefined}
-            />
-          </div>
-
-          {mediaType === "audio" && (
-            <div className="grid gap-3">
-              {audioEditorSrc && (
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold leading-5 text-emerald-900">
-                  Фрагмент выбирается на timeline ниже и сохраняется автоматически как start/end. Ручные поля начала и конца больше не нужны.
-                </div>
-              )}
-              {!audioEditorSrc && (
-                <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
-                  Загрузите аудиофайл, чтобы сразу открыть waveform и выбрать стартовый фрагмент.
-                </div>
-              )}
+        {mediaType !== "text" && (
+          <aside className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-950/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.70)] md:p-5">
+            <div className="min-w-0">
+              <span className="mb-1.5 block text-xs font-semibold text-muted">Медиафайл</span>
+              <MediaUploadField
+                kind={uploadKind}
+                value={mediaFilePath}
+                onChange={setMediaFilePath}
+                onLocalPreviewChange={mediaType === "audio" ? setAudioPreviewSrc : undefined}
+                onUploadStateChange={mediaType === "audio" ? setAudioUploadState : undefined}
+              />
             </div>
-          )}
 
-          {mediaType === "video" && !mediaFilePath && (
-            <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
-              Загрузите mp4-файл, чтобы открыть таймлайн и выбрать фрагмент для проигрывания в квизе.
-            </div>
-          )}
-        {mediaFilePath&&<button type="button" className="btn" onClick={()=>{setMediaFilePath("");setAudioPreviewSrc(null)}}>Убрать файл из вопроса</button>}</aside>}
+            {mediaType === "audio" && (
+              <div className="grid gap-3">
+                {audioEditorSrc && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold leading-5 text-emerald-900">
+                    Фрагмент выбирается на timeline ниже и сохраняется автоматически как start/end. Ручные поля начала и
+                    конца больше не нужны.
+                  </div>
+                )}
+                {!audioEditorSrc && (
+                  <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
+                    Загрузите аудиофайл, чтобы сразу открыть waveform и выбрать стартовый фрагмент.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {mediaType === "video" && !mediaFilePath && (
+              <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
+                Загрузите mp4-файл, чтобы открыть таймлайн и выбрать фрагмент для проигрывания в квизе.
+              </div>
+            )}
+            {mediaFilePath && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setMediaFilePath("");
+                  setAudioPreviewSrc(null);
+                }}
+              >
+                Убрать файл из вопроса
+              </button>
+            )}
+          </aside>
+        )}
       </div>
 
-      <Brief value={question?.metadata} text={mediaType==="text"}/>
+      <Brief value={question?.metadata} text={mediaType === "text"} />
       {mediaType === "audio" && audioEditorSrc && (
         <div className="mt-6 min-w-0">
           <AudioWaveformEditor
@@ -283,7 +360,15 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
             src={audioEditorSrc}
             initialStart={Number(audioStart) || question?.audioStart || 0}
             initialEnd={audioEnd ? Number(audioEnd) : question?.audioEnd}
-            uploadStatus={audioUploadState.loading ? "uploading" : audioUploadState.error ? "error" : mediaFilePath ? "done" : "idle"}
+            uploadStatus={
+              audioUploadState.loading
+                ? "uploading"
+                : audioUploadState.error
+                  ? "error"
+                  : mediaFilePath
+                    ? "done"
+                    : "idle"
+            }
             uploadError={audioUploadState.error}
             onRangeChange={({ start, end }) => {
               setAudioStart(start.toString());

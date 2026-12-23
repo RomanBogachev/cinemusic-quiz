@@ -1,7 +1,7 @@
-import Link from "next/link"
-import {Publish} from "@/app/admin/_components/ScenarioActions"
-import {ready} from "@/lib/ready"
-import {editorial} from "@/lib/scenario"
+import Link from "next/link";
+import { Publish } from "@/app/admin/_components/ScenarioActions";
+import { ready } from "@/lib/ready";
+import { editorial } from "@/lib/scenario";
 import { notFound, redirect } from "next/navigation";
 import { AdminLayout } from "@/components/AdminLayout";
 import { CinemaBackground } from "@/components/CinemaBackground";
@@ -17,12 +17,12 @@ export default async function EditTopicPage({ params }: { params: { id: string }
     prisma.quizType.findMany({ orderBy: { type: "asc" } }),
     prisma.topicCard.findUnique({
       where: { id: params.id },
-      include: { quizType: true,questions:{orderBy:[{sortOrder:"asc"},{createdAt:"asc"}]} }
-    })
+      include: { quizType: true, questions: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },
+    }),
   ]);
   if (!topic) notFound();
 
-  const count=topic.questions.filter(ready).length
+  const count = topic.questions.filter(ready).length;
   return (
     <AdminLayout>
       <CinemaBackground />
@@ -33,14 +33,61 @@ export default async function EditTopicPage({ params }: { params: { id: string }
         </div>
       </div>
       <TopicForm quizTypes={quizTypes} topic={topic} />
-    <section className="mt-5 rounded-3xl bg-white/90 p-5">
- <header className="flex flex-wrap items-center gap-4"><h2 className="font-bold">Готово {count} из {topic.questions.length} · {topic.published?"Опубликовано":"Черновик"}</h2><Publish id={topic.id} published={topic.published}/>
- <Link className="btn" href={"/admin/topics/"+topic.id+"/questions/new"}>Добавить вопрос</Link>
- {topic.questions.length>0&&<a download href={"/api/admin/scenarios/"+topic.id}>Экспорт сценария ↓</a>}</header>
- <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{["№","Вопрос","Ответ","Источник","Тип","Статус",""].map(v=><th className="p-2" key={v}>{v}</th>)}</tr></thead><tbody>
- {topic.questions.map((q,i)=>{const src=editorial.parse(q.metadata??{}).source
- return <tr key={q.id} className="border-t border-black/10">{[q.sortOrder||i+1,q.title||"Угадайте по фрагменту",q.answer,[src?.title,src?.year].join(" "),q.mediaType,ready(q)?"Готов":"Нужен файл"].map((v,j)=><td key={j} className="p-2">{v}</td>)}<td><Link className="text-primary" href={"/admin/questions/"+q.id}>Изменить / загрузить</Link></td></tr>})}
- </tbody></table></div></section>
- </AdminLayout>
+      <section className="mt-5 rounded-3xl bg-white/90 p-5">
+        <header className="flex flex-wrap items-center gap-4">
+          <h2 className="font-bold">
+            Готово {count} из {topic.questions.length} · {topic.published ? "Опубликовано" : "Черновик"}
+          </h2>
+          <Publish id={topic.id} published={topic.published} />
+          <Link className="btn" href={"/admin/topics/" + topic.id + "/questions/new"}>
+            Добавить вопрос
+          </Link>
+          {topic.questions.length > 0 && (
+            <a download href={"/api/admin/scenarios/" + topic.id}>
+              Экспорт сценария ↓
+            </a>
+          )}
+        </header>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                {["№", "Вопрос", "Ответ", "Источник", "Тип", "Статус", ""].map((v) => (
+                  <th className="p-2" key={v}>
+                    {v}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {topic.questions.map((q, i) => {
+                const src = editorial.parse(q.metadata ?? {}).source;
+                return (
+                  <tr key={q.id} className="border-t border-black/10">
+                    {[
+                      q.sortOrder || i + 1,
+                      q.title || "Угадайте по фрагменту",
+                      q.answer,
+                      [src?.title, src?.year].join(" "),
+                      q.mediaType,
+                      ready(q) ? "Готов" : "Нужен файл",
+                    ].map((v, j) => (
+                      <td key={j} className="p-2">
+                        {v}
+                      </td>
+                    ))}
+                    <td>
+                      <Link className="text-primary" href={"/admin/questions/" + q.id}>
+                        Изменить / загрузить
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </AdminLayout>
   );
 }

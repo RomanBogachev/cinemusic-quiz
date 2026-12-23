@@ -1,1 +1,25 @@
-{"schemaVersion":"1.0","quiz":{"externalId":"demo-colors","title":"Палитра","description":"Назовите цвет","category":"photo","questions":[{"order":1,"type":"image","question":"Какой цвет преобладает?","answer":{"correct":"Синий"},"source":{"title":"Учебная карточка","originalTitle":"Blue","year":2024},"difficulty":"easy","media":{"description":"Однотонная синяя карточка без надписей","searchQueries":["синий фон","plain blue background"]},"adminNotes":"Подойдёт собственная фотография бумаги."},{"order":2,"type":"text","question":"Какой цвет у спелого лимона?","answer":{"correct":"Жёлтый"}}]}}
+{
+  "schemaVersion": "1.0",
+  "quiz": {
+    "externalId": "demo-colors",
+    "title": "Палитра",
+    "description": "Назовите цвет",
+    "category": "photo",
+    "questions": [
+      {
+        "order": 1,
+        "type": "image",
+        "question": "Какой цвет преобладает?",
+        "answer": { "correct": "Синий" },
+        "source": { "title": "Учебная карточка", "originalTitle": "Blue", "year": 2024 },
+        "difficulty": "easy",
+        "media": {
+          "description": "Однотонная синяя карточка без надписей",
+          "searchQueries": ["синий фон", "plain blue background"]
+        },
+        "adminNotes": "Подойдёт собственная фотография бумаги."
+      },
+      { "order": 2, "type": "text", "question": "Какой цвет у спелого лимона?", "answer": { "correct": "Жёлтый" } }
+    ]
+  }
+}

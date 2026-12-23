@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { prisma } from "@/lib/prisma";
-import {ready} from "@/lib/ready"
+import { ready } from "@/lib/ready";
 import { questionSchema } from "@/lib/validation";
 import { removePublicUpload } from "@/lib/files";
 import { trimVideoSegment } from "@/lib/videoProcessing";
@@ -37,13 +37,15 @@ export async function GET(request: NextRequest) {
       const questions = await prisma.question.findMany({
         where,
         include: { topicCard: { include: { quizType: true } } },
-        orderBy: { createdAt: "desc" }
+        orderBy: { createdAt: "desc" },
       });
       const searchWords = searchQuery.split(" ").filter((word) => word.length >= 2);
       const filteredItems = questions.filter((question) => {
         const categoryName = getCategoryDisplayName(question.topicCard.quizType.type);
         const searchableValue = normalizeSearchValue(
-          [question.answer, question.topicCard.title, categoryName, question.topicCard.quizType.name].filter(Boolean).join(" ")
+          [question.answer, question.topicCard.title, categoryName, question.topicCard.quizType.name]
+            .filter(Boolean)
+            .join(" "),
         );
         return searchableValue.includes(searchQuery) || searchWords.every((word) => searchableValue.includes(word));
       });
@@ -53,7 +55,7 @@ export async function GET(request: NextRequest) {
         page: 1,
         limit,
         total: filteredItems.length,
-        totalPages: 1
+        totalPages: 1,
       });
     }
 
@@ -63,22 +65,22 @@ export async function GET(request: NextRequest) {
         include: { topicCard: { include: { quizType: true } } },
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
-        take: limit
+        take: limit,
       }),
-      prisma.question.count({ where })
+      prisma.question.count({ where }),
     ]);
     return NextResponse.json({
       items,
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit))
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     });
   }
 
   const questions = await prisma.question.findMany({
     where: topicId ? { topicCardId: topicId } : {},
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }]
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
   return NextResponse.json(questions);
 }
@@ -87,7 +89,7 @@ export async function POST(request: NextRequest) {
   const authError = requireAdmin();
   if (authError) return authError;
 
-  const body = (await request.json()) as { topicCardId?: string;mediaType?:string };
+  const body = (await request.json()) as { topicCardId?: string; mediaType?: string };
   const topic = body.topicCardId
     ? await prisma.topicCard.findUnique({ where: { id: body.topicCardId }, include: { quizType: true } })
     : null;
@@ -97,7 +99,7 @@ export async function POST(request: NextRequest) {
 
   const parsed = questionSchema.safeParse({
     ...body,
-    mediaType: body.mediaType==="text"?"text":getMediaTypeFromQuizType(topic.quizType.type)
+    mediaType: body.mediaType === "text" ? "text" : getMediaTypeFromQuizType(topic.quizType.type),
   });
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Некорректные данные" }, { status: 400 });
@@ -106,25 +108,29 @@ export async function POST(request: NextRequest) {
   let trimmedVideo: Awaited<ReturnType<typeof trimVideoSegment>> | null = null;
 
   try {
-    if(data.mediaType==="text"){data.mediaFilePath=null;if(data.metadata)delete data.metadata.media}
-    if (data.mediaType === "video"&&data.mediaFilePath) {
+    if (data.mediaType === "text") {
+      data.mediaFilePath = null;
+      if (data.metadata) delete data.metadata.media;
+    }
+    if (data.mediaType === "video" && data.mediaFilePath) {
       trimmedVideo = await trimVideoSegment({
         mediaFilePath: data.mediaFilePath,
         start: data.videoStart ?? 0,
-        end: data.videoEnd ?? 0
+        end: data.videoEnd ?? 0,
       });
       data = {
         ...data,
         mediaFilePath: trimmedVideo.outputPublicPath,
         videoStart: 0,
-        videoEnd: trimmedVideo.duration
+        videoEnd: trimmedVideo.duration,
       };
     }
 
-    const question = await prisma.$transaction(async tx=>{
-const q=await tx.question.create({data})
-if(!ready(q))await tx.topicCard.update({where:{id:q.topicCardId},data:{published:false}})
-return q})
+    const question = await prisma.$transaction(async (tx) => {
+      const q = await tx.question.create({ data });
+      if (!ready(q)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
+      return q;
+    });
     if (trimmedVideo) {
       await removePublicUpload(trimmedVideo.inputPublicPath);
     }

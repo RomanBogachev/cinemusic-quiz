@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { prisma } from "@/lib/prisma";
-import {ready} from "@/lib/ready"
+import { ready } from "@/lib/ready";
 import { questionUpdateSchema } from "@/lib/validation";
 import { removePublicUpload } from "@/lib/files";
 import { trimVideoSegment } from "@/lib/videoProcessing";
@@ -27,15 +27,16 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   const body = (await request.json()) as { topicCardId?: string; mediaType?: string };
   const existingQuestion = await prisma.question.findUnique({
     where: { id: params.id },
-    include: { topicCard: { include: { quizType: true } } }
+    include: { topicCard: { include: { quizType: true } } },
   });
   if (!existingQuestion) {
     return NextResponse.json({ error: "Вопрос не найден" }, { status: 404 });
   }
 
-  const nextTopic = body.topicCardId && body.topicCardId !== existingQuestion.topicCardId
-    ? await prisma.topicCard.findUnique({ where: { id: body.topicCardId }, include: { quizType: true } })
-    : existingQuestion.topicCard;
+  const nextTopic =
+    body.topicCardId && body.topicCardId !== existingQuestion.topicCardId
+      ? await prisma.topicCard.findUnique({ where: { id: body.topicCardId }, include: { quizType: true } })
+      : existingQuestion.topicCard;
   if (!nextTopic) {
     return NextResponse.json({ error: "Тема не найдена" }, { status: 400 });
   }
@@ -48,8 +49,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     (!body.mediaType || body.mediaType === existingQuestion.mediaType);
 
   const parsed = questionUpdateSchema.safeParse({
-    title:existingQuestion.title,...body,
-    mediaType: existingQuestion.mediaType==="text"?"text":keepsLegacyMismatch ? existingQuestion.mediaType : nextExpectedMediaType
+    title: existingQuestion.title,
+    ...body,
+    mediaType:
+      existingQuestion.mediaType === "text"
+        ? "text"
+        : keepsLegacyMismatch
+          ? existingQuestion.mediaType
+          : nextExpectedMediaType,
   });
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Некорректные данные" }, { status: 400 });
@@ -58,36 +65,45 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   let data = parsed.data;
   let trimmedVideo: Awaited<ReturnType<typeof trimVideoSegment>> | null = null;
   const nextMediaType = data.mediaType ?? existingQuestion.mediaType;
-  const nextMediaFilePath = data.mediaFilePath===undefined?existingQuestion.mediaFilePath:data.mediaFilePath;
+  const nextMediaFilePath = data.mediaFilePath === undefined ? existingQuestion.mediaFilePath : data.mediaFilePath;
   const nextVideoStart = data.videoStart ?? existingQuestion.videoStart ?? 0;
   const nextVideoEnd = data.videoEnd ?? existingQuestion.videoEnd ?? 0;
   const videoRangeChanged =
-    nextVideoStart !== (existingQuestion.videoStart ?? 0) ||
-    nextVideoEnd !== (existingQuestion.videoEnd ?? 0);
+    nextVideoStart !== (existingQuestion.videoStart ?? 0) || nextVideoEnd !== (existingQuestion.videoEnd ?? 0);
   const videoFileChanged = nextMediaFilePath !== existingQuestion.mediaFilePath;
   const shouldTrimVideo = nextMediaType === "video" && (videoFileChanged || videoRangeChanged);
 
   try {
-    if(nextMediaType==="text"){data.mediaFilePath=null;if(data.metadata)delete data.metadata.media}
-    if(videoFileChanged||data.audioStart!==undefined&&data.audioStart!==existingQuestion.audioStart)Object.assign(data,{audioOnePath:null,audioThreePath:null,audioFivePath:null,audioTenPath:null})
-    if (shouldTrimVideo&&nextMediaFilePath) {
+    if (nextMediaType === "text") {
+      data.mediaFilePath = null;
+      if (data.metadata) delete data.metadata.media;
+    }
+    if (videoFileChanged || (data.audioStart !== undefined && data.audioStart !== existingQuestion.audioStart))
+      Object.assign(data, { audioOnePath: null, audioThreePath: null, audioFivePath: null, audioTenPath: null });
+    if (shouldTrimVideo && nextMediaFilePath) {
       trimmedVideo = await trimVideoSegment({
         mediaFilePath: nextMediaFilePath,
         start: nextVideoStart,
-        end: nextVideoEnd
+        end: nextVideoEnd,
       });
       data = {
         ...data,
         mediaFilePath: trimmedVideo.outputPublicPath,
         videoStart: 0,
-        videoEnd: trimmedVideo.duration
+        videoEnd: trimmedVideo.duration,
       };
     }
 
-    const question = await prisma.$transaction(async tx=>{
-const q=await tx.question.update({where:{id:params.id},data})
-if(!ready(q))await tx.topicCard.update({where:{id:q.topicCardId},data:{published:false}})
-return q})
+    const question = await prisma.$transaction(async (tx) => {
+      const q = await tx.question.update({ where: { id: params.id }, data });
+      if (existingQuestion.topicCardId !== q.topicCardId)
+        await tx.topicCard.updateMany({
+          where: { id: existingQuestion.topicCardId, questions: { none: {} } },
+          data: { published: false },
+        });
+      if (!ready(q)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
+      return q;
+    });
     if (trimmedVideo) {
       await removePublicUpload(trimmedVideo.inputPublicPath);
       if (existingQuestion.mediaFilePath !== trimmedVideo.inputPublicPath) {
@@ -107,7 +123,14 @@ return q})
 export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
   const authError = requireAdmin();
   if (authError) return authError;
-  const question = await prisma.question.delete({ where: { id: params.id } });
+  const question = await prisma.$transaction(async (tx) => {
+    const removed = await tx.question.delete({ where: { id: params.id } });
+    await tx.topicCard.updateMany({
+      where: { id: removed.topicCardId, questions: { none: {} } },
+      data: { published: false },
+    });
+    return removed;
+  });
   if (question.mediaType === "video") {
     await removePublicUpload(question.mediaFilePath);
   }
