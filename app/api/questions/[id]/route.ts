@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { prisma } from "@/lib/prisma";
+import {ready} from "@/lib/ready"
 import { questionUpdateSchema } from "@/lib/validation";
 import { removePublicUpload } from "@/lib/files";
 import { trimVideoSegment } from "@/lib/videoProcessing";
@@ -47,8 +48,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     (!body.mediaType || body.mediaType === existingQuestion.mediaType);
 
   const parsed = questionUpdateSchema.safeParse({
-    ...body,
-    mediaType: keepsLegacyMismatch ? existingQuestion.mediaType : nextExpectedMediaType
+    title:existingQuestion.title,...body,
+    mediaType: existingQuestion.mediaType==="text"?"text":keepsLegacyMismatch ? existingQuestion.mediaType : nextExpectedMediaType
   });
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Некорректные данные" }, { status: 400 });
@@ -57,7 +58,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   let data = parsed.data;
   let trimmedVideo: Awaited<ReturnType<typeof trimVideoSegment>> | null = null;
   const nextMediaType = data.mediaType ?? existingQuestion.mediaType;
-  const nextMediaFilePath = data.mediaFilePath ?? existingQuestion.mediaFilePath;
+  const nextMediaFilePath = data.mediaFilePath===undefined?existingQuestion.mediaFilePath:data.mediaFilePath;
   const nextVideoStart = data.videoStart ?? existingQuestion.videoStart ?? 0;
   const nextVideoEnd = data.videoEnd ?? existingQuestion.videoEnd ?? 0;
   const videoRangeChanged =
@@ -67,7 +68,9 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   const shouldTrimVideo = nextMediaType === "video" && (videoFileChanged || videoRangeChanged);
 
   try {
-    if (shouldTrimVideo) {
+    if(nextMediaType==="text"){data.mediaFilePath=null;if(data.metadata)delete data.metadata.media}
+    if(videoFileChanged||data.audioStart!==undefined&&data.audioStart!==existingQuestion.audioStart)Object.assign(data,{audioOnePath:null,audioThreePath:null,audioFivePath:null,audioTenPath:null})
+    if (shouldTrimVideo&&nextMediaFilePath) {
       trimmedVideo = await trimVideoSegment({
         mediaFilePath: nextMediaFilePath,
         start: nextVideoStart,
@@ -81,7 +84,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       };
     }
 
-    const question = await prisma.question.update({ where: { id: params.id }, data });
+    const question = await prisma.$transaction(async tx=>{
+const q=await tx.question.update({where:{id:params.id},data})
+if(!ready(q))await tx.topicCard.update({where:{id:q.topicCardId},data:{published:false}})
+return q})
     if (trimmedVideo) {
       await removePublicUpload(trimmedVideo.inputPublicPath);
       if (existingQuestion.mediaFilePath !== trimmedVideo.inputPublicPath) {

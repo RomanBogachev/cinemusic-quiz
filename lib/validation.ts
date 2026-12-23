@@ -1,6 +1,7 @@
+import {editorial} from "./scenario"
 import { z } from "zod";
 
-export const mediaTypeSchema = z.enum(["image", "audio", "video"]);
+export const mediaTypeSchema = z.enum(["image", "audio", "video","text"]);
 
 export const topicSchema = z.object({
   title: z.string().trim().min(2, "Название слишком короткое"),
@@ -14,7 +15,7 @@ const questionBaseSchema = z.object({
     title: z.string().trim().optional().nullable(),
     answer: z.string().trim().min(1, "Ответ обязателен"),
     mediaType: mediaTypeSchema,
-    mediaFilePath: z.string().trim().min(1, "Медиафайл обязателен"),
+    mediaFilePath: z.string().trim().min(1).nullable(),metadata:editorial.optional(),
     audioStart: z.coerce.number().min(0).optional().nullable(),
     audioEnd: z.coerce.number().min(0).optional().nullable(),
     audioOnePath: z.string().trim().optional().nullable(),
@@ -27,6 +28,8 @@ const questionBaseSchema = z.object({
   });
 
 function refineQuestionTiming(value: Partial<z.infer<typeof questionBaseSchema>>, ctx: z.RefinementCtx) {
+  if(value.mediaType==="text"&&!value.title?.trim())ctx.addIssue({code:"custom",message:"Введите вопрос"})
+  if(!value.mediaFilePath)return
   if (value.mediaType === "audio" && value.audioStart == null) {
     ctx.addIssue({ code: "custom", path: ["audioStart"], message: "Укажите старт аудио" });
   }

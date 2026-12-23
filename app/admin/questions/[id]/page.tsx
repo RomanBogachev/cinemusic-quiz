@@ -15,10 +15,13 @@ export default async function EditQuestionPage({ params }: { params: { id: strin
   ]);
   if (!question) notFound();
 
+  const ids=await prisma.question.findMany({where:{topicCardId:question.topicCardId},select:{id:true},orderBy:[{sortOrder:"asc"},{createdAt:"asc"}]})
+ const i=ids.findIndex(q=>q.id===question.id)
   return (
     <AdminLayout>
       <CinemaBackground />
       <h1 className="mb-5 text-3xl font-extrabold tracking-[-0.04em] text-foreground">Редактирование вопроса</h1>
+      <nav className="mb-3 flex gap-4">{[i-1,i+1].map(j=>ids[j]&&<a key={j} href={"/admin/questions/"+ids[j].id}>{j<i?"← Предыдущий":"Следующий →"}</a>)}</nav>
       <QuestionForm topics={topics} question={question} existingAnswerCandidates={existingAnswerCandidates} />
     </AdminLayout>
   );

@@ -77,7 +77,7 @@ export default async function QuestionPreviewPage({ params }: { params: { id: st
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <MediaPreview mediaType={question.mediaType} mediaFilePath={question.mediaFilePath} />
+        {question.mediaFilePath?<MediaPreview mediaType={question.mediaType} mediaFilePath={question.mediaFilePath} />:<p>{question.title||"Ожидает загрузки"}</p>}
 
         <aside className="apple-card h-fit space-y-4 p-5">
           <div>

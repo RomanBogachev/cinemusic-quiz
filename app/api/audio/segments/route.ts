@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
   if (!question || question.mediaType !== "audio") {
     return NextResponse.json({ error: "Аудиовопрос не найден" }, { status: 404 });
   }
-  if (!question.mediaFilePath.startsWith("/uploads/audio/")) {
+  if (!question.mediaFilePath?.startsWith("/uploads/audio/")) {
     return NextResponse.json({ error: "Исходный аудиофайл должен быть из локальных uploads" }, { status: 400 });
   }
 

@@ -40,7 +40,7 @@ export function useQuizResources(active: boolean, next?: PlayerQuestion) {
     };
   }, [active]);
   useEffect(() => {
-    if (!next) return;
+    if (!next || next.mediaType==="text") return;
     if (next.mediaType === "image") {
       const img = new Image();
       img.src = next.mediaFilePath;

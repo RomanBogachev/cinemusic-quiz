@@ -1,5 +1,6 @@
 "use client";
 
+import {Brief,readBrief} from "./Brief"
 import type { Question } from "@prisma/client";
 import { Save } from "lucide-react";
 import Link from "next/link";
@@ -65,7 +66,7 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
   const [answerFocused, setAnswerFocused] = useState(false);
 
   const uploadKind = mediaType === "image" ? "image" : mediaType === "audio" ? "audio" : "video";
-  const mediaMismatch = Boolean(question && selectedTopic && question.topicCardId === topicCardId && question.mediaType !== expectedMediaType);
+  const mediaMismatch = Boolean(mediaType!=="text" && question && selectedTopic && question.topicCardId === topicCardId && question.mediaType !== expectedMediaType);
   const audioEditorSrc = mediaType === "audio" ? audioPreviewSrc ?? mediaFilePath : "";
   const similarAnswers = useMemo(() => {
     const normalizedAnswer = normalizeAnswer(answer);
@@ -111,10 +112,7 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
       setError(audioUploadState.error);
       return;
     }
-    if (mediaType === "audio" && !mediaFilePath) {
-      setError("Дождитесь загрузки аудиофайла перед сохранением вопроса.");
-      return;
-    }
+    
     setLoading(true);
     setError(null);
     const response = await fetch(question ? `/api/questions/${question.id}` : "/api/questions", {
@@ -122,10 +120,10 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         topicCardId,
-        title: question?.title ?? null,
+        title:new FormData(event.currentTarget).get("prompt")||null,metadata:readBrief(event.currentTarget,mediaType==="text"),
         answer,
         mediaType,
-        mediaFilePath,
+        mediaFilePath:mediaFilePath||null,
         sortOrder,
         audioStart: mediaType === "audio" ? audioStart : null,
         audioEnd: mediaType === "audio" ? audioEnd : null,
@@ -201,7 +199,9 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
             </div>
           </div>
           <div className="relative">
-            <label htmlFor={answerInputId} className="mb-1.5 block text-xs font-semibold text-muted">
+            {!question&&<label className="block"><input type="checkbox" checked={mediaType==="text"} onChange={e=>{setMediaType(e.target.checked?"text":expectedMediaType);setMediaFilePath("")}}/> Текстовый вопрос</label>}
+<label>Формулировка<input className="input mb-3" name="prompt" defaultValue={question?.title??""} required={mediaType==="text"}/></label>
+<label htmlFor={answerInputId} className="mb-1.5 block text-xs font-semibold text-muted">
               Правильный ответ
             </label>
             <input
@@ -240,7 +240,7 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
           </div>
         </div>
 
-        <aside className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-950/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.70)] md:p-5">
+        {mediaType!=="text"&&<aside className="grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-950/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.70)] md:p-5">
           <div className="min-w-0">
             <span className="mb-1.5 block text-xs font-semibold text-muted">Медиафайл</span>
             <MediaUploadField
@@ -272,9 +272,10 @@ export function QuestionForm({ topics, question, initialTopicId, lockedTopicId, 
               Загрузите mp4-файл, чтобы открыть таймлайн и выбрать фрагмент для проигрывания в квизе.
             </div>
           )}
-        </aside>
+        {mediaFilePath&&<button type="button" className="btn" onClick={()=>{setMediaFilePath("");setAudioPreviewSrc(null)}}>Убрать файл из вопроса</button>}</aside>}
       </div>
 
+      <Brief value={question?.metadata} text={mediaType==="text"}/>
       {mediaType === "audio" && audioEditorSrc && (
         <div className="mt-6 min-w-0">
           <AudioWaveformEditor

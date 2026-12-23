@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { prisma } from "@/lib/prisma";
+import {ready} from "@/lib/ready"
 import { questionSchema } from "@/lib/validation";
 import { removePublicUpload } from "@/lib/files";
 import { trimVideoSegment } from "@/lib/videoProcessing";
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
   const authError = requireAdmin();
   if (authError) return authError;
 
-  const body = (await request.json()) as { topicCardId?: string };
+  const body = (await request.json()) as { topicCardId?: string;mediaType?:string };
   const topic = body.topicCardId
     ? await prisma.topicCard.findUnique({ where: { id: body.topicCardId }, include: { quizType: true } })
     : null;
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
 
   const parsed = questionSchema.safeParse({
     ...body,
-    mediaType: getMediaTypeFromQuizType(topic.quizType.type)
+    mediaType: body.mediaType==="text"?"text":getMediaTypeFromQuizType(topic.quizType.type)
   });
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Некорректные данные" }, { status: 400 });
@@ -105,7 +106,8 @@ export async function POST(request: NextRequest) {
   let trimmedVideo: Awaited<ReturnType<typeof trimVideoSegment>> | null = null;
 
   try {
-    if (data.mediaType === "video") {
+    if(data.mediaType==="text"){data.mediaFilePath=null;if(data.metadata)delete data.metadata.media}
+    if (data.mediaType === "video"&&data.mediaFilePath) {
       trimmedVideo = await trimVideoSegment({
         mediaFilePath: data.mediaFilePath,
         start: data.videoStart ?? 0,
@@ -119,7 +121,10 @@ export async function POST(request: NextRequest) {
       };
     }
 
-    const question = await prisma.question.create({ data });
+    const question = await prisma.$transaction(async tx=>{
+const q=await tx.question.create({data})
+if(!ready(q))await tx.topicCard.update({where:{id:q.topicCardId},data:{published:false}})
+return q})
     if (trimmedVideo) {
       await removePublicUpload(trimmedVideo.inputPublicPath);
     }
