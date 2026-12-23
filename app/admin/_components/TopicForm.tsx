@@ -15,7 +15,7 @@ type TopicFormProps = {
 
 export function TopicForm({ quizTypes, topic }: TopicFormProps) {
   const router = useRouter();
-  const { mark } = useEditGuard();
+  const { mark, changed } = useEditGuard();
   const [upload, setUpload] = useState<{ loading: boolean; error: string | null }>({ loading: false, error: null });
   const isEditing = Boolean(topic);
   const [title, setTitle] = useState(topic?.title ?? "");
@@ -58,6 +58,7 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
 
   return (
     <form
+      data-dirty={changed}
       onChangeCapture={() => mark()}
       onSubmit={submit}
       className="w-full rounded-[30px] border border-white/70 bg-white/[0.90] p-4 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.82)] backdrop-blur md:p-6"

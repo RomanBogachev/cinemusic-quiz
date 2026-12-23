@@ -189,6 +189,7 @@ export function QuestionForm({
 
   return (
     <form
+      data-dirty={changed}
       onSubmit={submit}
       onChangeCapture={() => mark()}
       onPointerDownCapture={(e) => {

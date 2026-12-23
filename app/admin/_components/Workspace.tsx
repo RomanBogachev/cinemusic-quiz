@@ -10,6 +10,7 @@ import type { QuestionMediaType } from "@/lib/types";
 import type { ExistingAnswerCandidate } from "@/lib/adminAnswerCandidates";
 import { TopicForm } from "./TopicForm";
 import { QuestionForm } from "./QuestionForm";
+import { DeleteButton } from "./DeleteButton";
 import { Publication } from "./Publication";
 import styles from "./Workspace.module.css";
 
@@ -83,7 +84,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
           <h1>{topic.title}</h1>
         </div>
         <div className={styles.actions}>
-          <Link className="btn" href={base + "/preview"}>
+          <Link className="btn" href={base + "/preview" + (current ? "?q=" + current.id : "")}>
             <Eye size={16} />
             Предпросмотр
           </Link>
@@ -196,6 +197,13 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
                   <div className={styles.actions}>
                     <Link href={"/admin/questions/" + current.id + "/preview"}>Просмотр вопроса</Link>
                     <Link href={"/admin/questions/" + current.id}>Перенести</Link>
+                    <DeleteButton
+                      key={current.id}
+                      endpoint={"/api/questions/" + current.id}
+                      redirectTo={url(next?.id)}
+                      iconOnly
+                      confirmText={`Удалить вопрос №${position} «${current.answer}» из квиза «${topic.title}» без восстановления? Несохранённые правки будут потеряны. Медиафайл останется в хранилище.${total === 1 && topic.published ? " Квиз будет снят с публикации." : ""}`}
+                    />
                     {next && (
                       <Link href={url(next.id)} replace scroll={false} prefetch={false}>
                         {fill ? "Пропустить" : "Следующий"} →
