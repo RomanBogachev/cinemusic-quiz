@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
-  const authError = requireAdmin();
+  const authError = await requireAdmin();
   if (authError) return authError;
 
   const payload = (await request.json()) as { name?: string; password?: string; isActive?: boolean };

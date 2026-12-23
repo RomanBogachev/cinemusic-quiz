@@ -76,8 +76,8 @@ export async function getCurrentAdminUser() {
   return user?.isActive ? user : null;
 }
 
-export function isAdminAuthenticated() {
-  return Boolean(getAdminSession());
+export async function isAdminAuthenticated() {
+  return Boolean(await getCurrentAdminUser());
 }
 
 export function setAdminCookie(response: NextResponse, user: { id: string; username: string }) {
@@ -108,8 +108,8 @@ export function clearAdminCookie(response: NextResponse) {
   });
 }
 
-export function requireAdmin() {
-  if (!isAdminAuthenticated()) {
+export async function requireAdmin() {
+  if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Требуется вход в админку" }, { status: 401 });
   }
   return null;

@@ -20,7 +20,7 @@ function normalizeSearchValue(value: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const authError = requireAdmin();
+  const authError = await requireAdmin();
   if (authError) return authError;
 
   const topicId = request.nextUrl.searchParams.get("topicId");
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const authError = requireAdmin();
+  const authError = await requireAdmin();
   if (authError) return authError;
 
   const body = (await request.json()) as { topicCardId?: string; mediaType?: string };
@@ -127,13 +127,16 @@ export async function POST(request: NextRequest) {
     }
 
     const question = await prisma.$transaction(async (tx) => {
+      if (!data.sortOrder) {
+        // Serialize automatic numbering for concurrent additions to the same quiz.
+        await tx.$queryRaw`SELECT id FROM "TopicCard" WHERE id = ${topic.id} FOR UPDATE`;
+        const { _max } = await tx.question.aggregate({ where: { topicCardId: topic.id }, _max: { sortOrder: true } });
+        data.sortOrder = (_max.sortOrder ?? 0) + 1;
+      }
       const q = await tx.question.create({ data });
       if (!ready(q)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
       return q;
     });
-    if (trimmedVideo) {
-      await removePublicUpload(trimmedVideo.inputPublicPath);
-    }
     return NextResponse.json(question, { status: 201 });
   } catch (error) {
     if (trimmedVideo) {
