@@ -1,12 +1,12 @@
 "use client";
 
+import { Deco } from "./Deco";
 import Link from "next/link";
 import { read, save, useQuizResources } from "./useQuiz";
 import { restoreQuiz } from "./restoreQuiz";
 import { RotateCcw, ArrowLeft, ArrowRight, Eye, EyeOff, Maximize2, Minimize2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AudioSegmentPlayer } from "@/components/AudioSegmentPlayer";
-import { CinemaTheaterBackdrop } from "@/components/CinemaBackground";
 import { ImageViewer } from "@/components/ImageViewer";
 import { VideoSegmentPlayer } from "@/components/VideoSegmentPlayer";
 import type { QuestionMediaType } from "@/lib/types";
@@ -81,12 +81,12 @@ export function QuestionPlayer({
   const wake = useCallback(() => {
     clearTimeout(timer.current);
     setIdle(false);
-    if (mode === modes[2]) timer.current = window.setTimeout(() => setIdle(true), 2500);
-  }, [mode]);
+    timer.current = window.setTimeout(() => setIdle(true), 1800);
+  }, []);
   useEffect(() => {
     wake();
     return () => clearTimeout(timer.current);
-  }, [wake, index]);
+  }, [wake, index, mode]);
   function move(i: number) {
     if (i >= 0 && i <= items.length) {
       show(false);
@@ -162,12 +162,19 @@ export function QuestionPlayer({
       onPointerDown={wake}
       onFocus={wake}
     >
-      {mode === modes[1] && <CinemaTheaterBackdrop className="absolute inset-0 pointer-events-none overflow-hidden" />}
       {!current ? (
         <section className="finish">
+          <Deco />
           <h1>{!ready ? "Загрузка…" : items.length ? "Тема завершена" : "В этой карточке пока нет вопросов"}</h1>
-          {!!items.length && <button onClick={restart}>Повторить тему</button>}
-          {back}
+          {!!items.length && (
+            <>
+              <p>Пройдено вопросов — {items.length}</p>
+              <button className="reveal" onClick={restart}>
+                Повторить тему
+              </button>
+            </>
+          )}
+          <Link href={"/category/" + category}>К выбору тем</Link>
         </section>
       ) : (
         <>
@@ -177,32 +184,34 @@ export function QuestionPlayer({
               <b>{topicTitle}</b>
               <span>{current.title || "\u00a0"}</span>
             </div>
-            <strong>
-              {index + 1} / {items.length}
-            </strong>
-            <select
-              aria-label="Режим отображения"
-              value={mode}
-              onChange={(e) => {
-                setMode(e.target.value);
-                save("mode", e.target.value);
-              }}
-            >
-              {modes.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-            <button title="Начать заново" onClick={restart}>
-              <RotateCcw />
-            </button>
-            {supported && (
-              <button title={fullscreen ? "Выйти из полного экрана" : "На весь экран"} onClick={full}>
-                {fullscreen ? <Minimize2 /> : <Maximize2 />}
+            <div className="settings">
+              <strong>
+                {String(index + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}
+              </strong>
+              <select
+                aria-label="Режим отображения"
+                value={mode}
+                onChange={(e) => {
+                  setMode(e.target.value);
+                  save("mode", e.target.value);
+                }}
+              >
+                {modes.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+              <button title="Начать заново" onClick={restart}>
+                <RotateCcw />
               </button>
-            )}
+              {supported && (
+                <button title={fullscreen ? "Выйти из полного экрана" : "На весь экран"} onClick={full}>
+                  {fullscreen ? <Minimize2 /> : <Maximize2 />}
+                </button>
+              )}
+            </div>
             <progress value={index + 1} max={items.length} aria-label="Прогресс темы" />
           </header>
-          <section className="stage">
+          <section className={shown ? "stage revealed " + current.mediaType : "stage"}>
             <div className="media-area" key={round + ":" + current.id}>
               {current.mediaType === "image" ? (
                 <ImageViewer src={current.mediaFilePath} title={current.title} />
@@ -229,6 +238,7 @@ export function QuestionPlayer({
               <div className="answer" role="status" tabIndex={0}>
                 <div>
                   <p>Правильный ответ</p>
+                  <Deco />
                   <h1 style={{ fontSize: current.answer.length > 60 ? "clamp(1.5rem,5vmin,9rem)" : undefined }}>
                     {current.answer}
                   </h1>

@@ -159,7 +159,7 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
     </button>
   );
   const controls = (
-    <div className="transport tools">
+    <div className={playing ? "transport tools playing" : "transport tools"}>
       {toggle}
       <button data-key="KeyR" aria-label="Повтор" onClick={() => run(true)}>
         <RotateCcw />
@@ -222,14 +222,19 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
       </>
     );
   return (
-    <div className="music">
+    <div className={playing ? "music sounding" : "music"}>
       <audio {...events} preload="none" />
       <div ref={bars} className={"bars " + (playing && !analyser.current ? "pulse" : "")}>
         {Array.from({ length: 48 }, (_, i) => (
           <i key={i} style={{ height: 15 + ((i * 37) % 77) + "%", animationDelay: i * 35 + "ms" }} />
         ))}
       </div>
-      <strong>{Math.max(0, length - elapsed).toFixed(1)} с</strong>
+      <strong>
+        {Math.max(0, length - elapsed)
+          .toFixed(1)
+          .replace(".", ",")}{" "}
+        с
+      </strong>
       {notice}
       <div className="transport">
         {([1, 3, 5, 10] as const).map((d) => (

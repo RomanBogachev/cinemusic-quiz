@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { AuthRequiredCard } from "@/components/AuthRequiredCard";
-import { CinemaBackground } from "@/components/CinemaBackground";
 import { QuestionPlayer } from "@/components/QuestionPlayer";
 import { getCurrentAdminUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -15,8 +14,7 @@ export default async function TopicPage({ params }: { params: { id: string } }) 
 
   if (!adminUser) {
     return (
-      <main className="relative min-h-screen overflow-hidden px-5 py-8 text-white md:px-10">
-        <CinemaBackground variant="theater" />
+      <main className="quiz-shell">
         <AuthRequiredCard />
       </main>
     );
