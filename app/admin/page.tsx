@@ -1,58 +1,114 @@
 import { AdminLayout } from "@/components/AdminLayout";
 import { AdminLoginForm } from "@/app/admin/_components/AdminLoginForm";
 import { LatestQuestionsTable } from "@/app/admin/_components/LatestQuestionsTable";
-import { CinemaBackground } from "@/components/CinemaBackground";
-import { FileQuestion, Layers3 } from "lucide-react";
+import { Catalog } from "@/app/admin/_components/Catalog";
+import { ArrowRight, FileJson, Plus } from "lucide-react";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { ensureCategories } from "@/lib/ensureCategories";
+import { getAdminCatalog } from "@/lib/adminCatalog";
+import { getCategoryDisplayName } from "@/lib/categories";
 import { prisma } from "@/lib/prisma";
+import Link from "next/link";
 
 export default async function AdminPage() {
-  if (!isAdminAuthenticated()) {
+  if (!(await isAdminAuthenticated())) {
     const adminCount = await prisma.adminUser.count();
     return (
-      <main className="min-h-screen px-5 py-8">
-        <CinemaBackground />
+      <main className="studio min-h-screen px-5 py-8">
         <AdminLoginForm setupMode={adminCount === 0} />
       </main>
     );
   }
-
   await ensureCategories();
-  const [topics, questions] = await Promise.all([prisma.topicCard.count(), prisma.question.count()]);
-
+  const topics = await getAdminCatalog();
+  const drafts = topics.filter((t) => !t.published);
+  const current =
+    drafts.find((t) => t.missing) ?? drafts.find((t) => !t.valid) ?? drafts[0];
+  const metrics = [
+    { label: "Квизов", value: topics.length, filter: "all" },
+    {
+      label: "Опубликовано",
+      value: topics.length - drafts.length,
+      filter: "live",
+    },
+    { label: "Черновиков", value: drafts.length, filter: "draft" },
+    {
+      label: "Вопросов без медиа",
+      value: topics.reduce((s, t) => s + t.missing, 0),
+      filter: "files",
+    },
+  ];
   return (
     <AdminLayout>
-      <CinemaBackground />
-      <section className="grid gap-4 md:grid-cols-2">
-        <div className="group relative overflow-hidden rounded-[30px] border border-white/70 bg-white/[0.88] p-5 shadow-[0_18px_60px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur transition duration-300 hover:-translate-y-1 hover:shadow-[0_26px_80px_rgba(15,23,42,0.14)]">
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-36 bg-[radial-gradient(circle_at_center,rgba(0,122,255,0.16),transparent_66%)]" />
-          <div className="relative flex items-center justify-between gap-4">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-[0.16em] text-primary/70">Темы</div>
-            <div className="mt-1 text-5xl font-extrabold tracking-[-0.04em] text-foreground">{topics}</div>
-            <p className="mt-1 text-sm text-muted">Карточки для игровых раундов</p>
-          </div>
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary shadow-[0_12px_30px_rgba(0,122,255,0.12)] transition group-hover:scale-105">
-            <Layers3 size={22} />
-          </div>
-          </div>
+      <div className="studio-heading">
+        <h1>Обзор студии</h1>
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn" href="/admin/topics?import=1">
+            <FileJson size={17} />
+            Импорт JSON
+          </Link>
+          <Link className="btn btn-primary" href="/admin/topics/new">
+            <Plus size={17} />
+            Создать квиз
+          </Link>
         </div>
-        <div className="group relative overflow-hidden rounded-[30px] border border-white/70 bg-white/[0.88] p-5 shadow-[0_18px_60px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur transition duration-300 hover:-translate-y-1 hover:shadow-[0_26px_80px_rgba(15,23,42,0.14)]">
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-36 bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.16),transparent_66%)]" />
-          <div className="relative flex items-center justify-between gap-4">
+      </div>
+      <div className="studio-metrics">
+        {metrics.map((m) => (
+          <Link
+            className="panel"
+            key={m.filter}
+            href={"/admin/topics?filter=" + m.filter}
+          >
+            <strong>{m.value}</strong>
+            {m.label}
+          </Link>
+        ))}
+      </div>
+      {current && (
+        <section className="studio-resume panel">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={current.coverImage || "/formats/" + current.category + ".webp"}
+            alt=""
+          />
           <div>
-            <div className="text-xs font-bold uppercase tracking-[0.16em] text-primary/70">Вопросы</div>
-            <div className="mt-1 text-5xl font-extrabold tracking-[-0.04em] text-foreground">{questions}</div>
-            <p className="mt-1 text-sm text-muted">Медиа-задания в базе</p>
+            <span className="studio-caption">
+              Продолжить работу · {getCategoryDisplayName(current.category)}
+            </span>
+            <h2>{current.title}</h2>
+            <div className="flex gap-3 items-center text-sm mb-4">
+              <progress value={current.complete} max={current.total || 1} />
+              {current.complete} / {current.total} готово
+            </div>
+            <Link
+              className="btn btn-primary"
+              href={
+                "/admin/topics/" +
+                current.id +
+                (current.missing ? "?mode=fill" : "?tab=questions")
+              }
+            >
+              {current.missing ? "Продолжить наполнение" : "Открыть редактор"}{" "}
+              <ArrowRight size={16} />
+            </Link>
           </div>
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-700 shadow-[0_12px_30px_rgba(16,185,129,0.12)] transition group-hover:scale-105">
-            <FileQuestion size={22} />
-          </div>
-          </div>
-        </div>
-      </section>
-      <LatestQuestionsTable />
+        </section>
+      )}
+      <div className="studio-heading mt-7">
+        <h2>Последние изменения</h2>
+        <Link className="studio-link" href="/admin/topics">
+          Все квизы <ArrowRight size={16} />
+        </Link>
+      </div>
+      <Catalog topics={topics.slice(0, 5)} recent />
+      <details className="mt-6">
+        <summary className="cursor-pointer">
+          Последние вопросы и поиск по базе ·{" "}
+          {topics.reduce((s, t) => s + t.total, 0)}
+        </summary>
+        <LatestQuestionsTable />
+      </details>
     </AdminLayout>
   );
 }
