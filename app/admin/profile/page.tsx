@@ -4,8 +4,8 @@ import { AdminLayout } from "@/components/AdminLayout";
 import { CinemaBackground } from "@/components/CinemaBackground";
 import { isAdminAuthenticated } from "@/lib/auth";
 
-export default function AdminProfilePage() {
-  if (!isAdminAuthenticated()) redirect("/admin");
+export default async function AdminProfilePage() {
+  if (!(await isAdminAuthenticated())) redirect("/admin");
 
   return (
     <AdminLayout>

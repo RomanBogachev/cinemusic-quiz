@@ -7,7 +7,7 @@ import { isAdminAuthenticated } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export default async function EditQuestionPage({ params }: { params: { id: string } }) {
-  if (!isAdminAuthenticated()) redirect("/admin");
+  if (!(await isAdminAuthenticated())) redirect("/admin");
   const [question, topics, existingAnswerCandidates] = await Promise.all([
     prisma.question.findUnique({ where: { id: params.id } }),
     prisma.topicCard.findMany({ include: { quizType: true }, orderBy: { title: "asc" } }),

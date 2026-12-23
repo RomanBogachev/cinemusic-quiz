@@ -14,7 +14,7 @@ const categoryOrder: Record<string, number> = {
 };
 
 export default async function AdminQuestionsPage() {
-  if (!isAdminAuthenticated()) redirect("/admin");
+  if (!(await isAdminAuthenticated())) redirect("/admin");
   await ensureCategories();
   const [categories, topics, existingAnswerCandidates] = await Promise.all([
     prisma.quizType.findMany({ orderBy: { type: "asc" } }),

@@ -45,7 +45,7 @@ function MediaPreview({ mediaType, mediaFilePath }: { mediaType: string; mediaFi
 }
 
 export default async function QuestionPreviewPage({ params }: { params: { id: string } }) {
-  if (!isAdminAuthenticated()) redirect("/admin");
+  if (!(await isAdminAuthenticated())) redirect("/admin");
 
   const question = await prisma.question.findUnique({
     where: { id: params.id },

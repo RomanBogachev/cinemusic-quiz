@@ -8,7 +8,7 @@ import { getCategoryBadgeClassName, getCategoryCardClassName, getCategoryDisplay
 import { prisma } from "@/lib/prisma";
 
 export default async function NewQuestionTopicPickerPage() {
-  if (!isAdminAuthenticated()) redirect("/admin");
+  if (!(await isAdminAuthenticated())) redirect("/admin");
 
   const topics = await prisma.topicCard.findMany({
     include: { quizType: true, _count: { select: { questions: true } } },

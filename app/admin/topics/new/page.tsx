@@ -7,7 +7,7 @@ import { ensureCategories } from "@/lib/ensureCategories";
 import { prisma } from "@/lib/prisma";
 
 export default async function NewTopicPage() {
-  if (!isAdminAuthenticated()) redirect("/admin");
+  if (!(await isAdminAuthenticated())) redirect("/admin");
   await ensureCategories();
   const quizTypes = await prisma.quizType.findMany({ orderBy: { type: "asc" } });
 
