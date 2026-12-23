@@ -87,7 +87,8 @@ export function QuestionsTable({ title = "Последние добавленн�
   }, [query, topicId]);
 
   async function deleteQuestion(id: string) {
-    if (!confirm("Вы уверены, что хотите удалить этот вопрос? Это действие нельзя отменить.")) return;
+    const row = data?.items.find(item => item.id === id);
+    if (!row || !confirm(`Удалить вопрос «${row.answer || row.title}» из квиза «${row.topicCard.title}» без восстановления? Файл сохранится. Если вопрос последний, квиз снимется с публикации.`)) return;
     setDeletingId(id);
     setError(null);
     try {

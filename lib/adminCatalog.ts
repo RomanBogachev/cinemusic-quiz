@@ -1,7 +1,7 @@
 import { isQuizType } from "@/lib/categories";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { prisma } from "@/lib/prisma";
-import { ready } from "@/lib/ready";
+import { catalogReady } from "@/lib/ready";
 
 export async function getAdminCatalog() {
   const topics = await prisma.topicCard.findMany({
@@ -31,6 +31,7 @@ export async function getAdminCatalog() {
     },
   });
 
+  const ready = await catalogReady(topics.flatMap(t => t.questions));
   // Keep answers, editorial notes and file paths server-side.
   return topics
     .map(({ questions, updatedAt, quizType, ...topic }) => {

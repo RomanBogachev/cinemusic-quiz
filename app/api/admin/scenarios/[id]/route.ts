@@ -1,31 +1,50 @@
 import { requireAdmin } from "@/lib/auth";
 import { scenario, editorial } from "@/lib/scenario";
 import { prisma } from "@/lib/prisma";
-import { ready } from "@/lib/ready";
+import { inspectQuiz } from "@/lib/readiness";
+import { Prisma } from "@prisma/client";
 type Context = { params: { id: string } };
 export async function PATCH(request: Request, { params: { id } }: Context) {
-  const error = requireAdmin();
+  const error = await requireAdmin();
   if (error) return error;
-  const published = (await request.json().catch(() => null))?.published;
-  if (typeof published !== "boolean") return Response.json({ error: "Нужен статус" }, { status: 400 });
-  return prisma.$transaction(
-    async (tx) => {
-      const questions = await tx.question.findMany({ where: { topicCardId: id } });
-      if (published && (!questions.length || !questions.every(ready)))
-        return Response.json({ error: "Заполните все вопросы и проверьте файлы" }, { status: 409 });
-      await tx.topicCard.update({ where: { id }, data: { published } });
-      return Response.json({ published });
-    },
-    { isolationLevel: "Serializable" },
-  );
+  const body = await request.json().catch(() => null);
+  const normalize = body?.normalize === true;
+  if (!normalize && typeof body?.published !== "boolean")
+    return Response.json({ error: "Нужен статус" }, { status: 400 });
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const report = await inspectQuiz(tx, id);
+        if (!report) return Response.json({ error: "Квиз не найден" }, { status: 404 });
+        if ((normalize || body.version !== undefined) && body.version !== report.version)
+          return Response.json({ error: "Квиз изменился. Повторите проверку." }, { status: 409 });
+        if (normalize) {
+          for (const row of report.order)
+            if (row.from !== row.to) await tx.question.update({ where: { id: row.id }, data: { sortOrder: row.to } });
+          return Response.json({ normalized: true });
+        }
+        if (body.published && (report.issues.length || report.order.length))
+          return Response.json({ error: "Исправьте ошибки перед публикацией", report }, { status: 409 });
+        await tx.topicCard.update({ where: { id }, data: { published: body.published } });
+        return Response.json({ published: body.published });
+      },
+      { isolationLevel: "Serializable" },
+    );
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034")
+      return Response.json({ error: "Одновременная правка. Повторите проверку." }, { status: 409 });
+    throw e;
+  }
 }
 export async function GET(_: Request, { params: { id } }: Context) {
-  const error = requireAdmin();
+  const error = await requireAdmin();
   if (error) return error;
   const t = await prisma.topicCard.findUniqueOrThrow({
     where: { id },
-    include: { quizType: true, questions: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },
+    include: { quizType: true, questions: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }] } },
   });
+  if (t.questions.some((q) => !editorial.safeParse(q.metadata ?? {}).success))
+    return Response.json({ error: "Проверьте данные брифа" }, { status: 422 });
   const numbered = t.questions.every((q, i, a) => q.sortOrder > 0 && (!i || a[i - 1].sortOrder !== q.sortOrder));
   const result = scenario.safeParse({
     schemaVersion: "1.0",
