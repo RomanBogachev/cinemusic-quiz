@@ -14,7 +14,7 @@ import type { QuestionMediaType } from "@/lib/types";
 export type PlayerQuestion = {
   id: string;
   title: string | null;
-  answer: string;
+  answer?: string;
   mediaType: QuestionMediaType;
   mediaFilePath: string;
   audioStart: number | null;
@@ -52,6 +52,21 @@ export function QuestionPlayer({
   const [round, newRound] = useState(0);
   const [ready, setReady] = useState(false);
   const [shown, show] = useState(false);
+ const [answer,setAnswer]=useState("")
+ const [failed,setFailed]=useState(false)
+ const ticket=useRef(0)
+ async function reveal(){
+ if(!current)return
+ const seq=++ticket.current
+ setFailed(false)
+ if(shown){show(false);return}
+ try{
+ const r=await fetch('/api/reveal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:current.id})})
+ if(!r.ok)throw Error()
+ const result=await r.json()
+ if(seq===ticket.current){setAnswer(result.answer);show(true)}
+ }catch{if(seq===ticket.current)setFailed(true)}
+ }
   const [mode, setMode] = useState(modes[0]);
   const [fullscreen, setFullscreen] = useState(false);
   const [supported, support] = useState(false);
@@ -89,7 +104,7 @@ export function QuestionPlayer({
   }, [wake, index, mode]);
   function move(i: number) {
     if (i >= 0 && i <= items.length) {
-      show(false);
+      ticket.current++; setFailed(false);show(false);
       setIndex(i);
     }
   }
@@ -132,7 +147,7 @@ export function QuestionPlayer({
           move(index - 1);
           break;
         case "Space":
-          if (current) show((s) => !s);
+          if (current) void reveal();
           break;
         default: {
           const button = root.current?.querySelector<HTMLButtonElement>(
@@ -213,7 +228,8 @@ export function QuestionPlayer({
           </header>
           <section className={shown ? "stage revealed " + current.mediaType : "stage"}>
             <div className="media-area" key={round + ":" + current.id}>
-              {current.mediaType === "image" ? (
+              {failed&&<p role="alert">Ответ недоступен. Повторите попытку.</p>}
+ {current.mediaType === "text" ? <h2 className="max-w-3xl p-6 text-center text-3xl text-white">{current.title}</h2> : current.mediaType === "image" ? (
                 <ImageViewer src={current.mediaFilePath} title={current.title} />
               ) : current.mediaType === "audio" ? (
                 <AudioSegmentPlayer
@@ -239,8 +255,8 @@ export function QuestionPlayer({
                 <div>
                   <p>Правильный ответ</p>
                   <Deco />
-                  <h1 style={{ fontSize: current.answer.length > 60 ? "clamp(1.5rem,5vmin,9rem)" : undefined }}>
-                    {current.answer}
+                  <h1 style={{ fontSize: answer.length > 60 ? "clamp(1.5rem,5vmin,9rem)" : undefined }}>
+                    {answer}
                   </h1>
                 </div>
               </div>
@@ -251,7 +267,7 @@ export function QuestionPlayer({
               <ArrowLeft />
               <span>Назад</span>
             </button>
-            <button className="reveal" onClick={() => show(!shown)}>
+            <button className="reveal" onClick={reveal}>
               {shown ? <EyeOff /> : <Eye />}
               {shown ? "Скрыть ответ" : "Показать ответ"}
             </button>

@@ -1,5 +1,5 @@
 export type QuizTypeSlug = "photo" | "music" | "video";
-export type QuestionMediaType = "image" | "audio" | "video";
+export type QuestionMediaType = "text" | "image" | "audio" | "video";
 export type QuizKindType = QuizTypeSlug;
 
 export type CategoryMeta = {

@@ -9,7 +9,7 @@ export async function GET() {
 
   const categories = await prisma.quizType.findMany({
     orderBy: { type: "asc" },
-    include: { _count: { select: { topics: true } } }
+    include: { _count: { select: { topics: {where:{published:true}} } } }
   });
 
   return NextResponse.json(categories);

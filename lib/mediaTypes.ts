@@ -1,7 +1,7 @@
 import type { QuestionMediaType, QuizTypeSlug } from "@/lib/types";
 
 export const MEDIA_TYPE_LABELS: Record<QuestionMediaType, string> = {
-  image: "Фото",
+  text:"Текст", image: "Фото",
   audio: "Аудио",
   video: "Видео"
 };

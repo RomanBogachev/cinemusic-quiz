@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import type { QuestionMediaType } from "@/lib/types";
 
 function isQuestionMediaType(value: string): value is QuestionMediaType {
-  return value === "image" || value === "audio" || value === "video";
+  return value === "text" || value === "image" || value === "audio" || value === "video";
 }
 
 export default async function TopicPage({ params }: { params: { id: string } }) {
@@ -21,10 +21,10 @@ export default async function TopicPage({ params }: { params: { id: string } }) 
   }
 
   const topic = await prisma.topicCard.findUnique({
-    where: { id: params.id },
+    where: { id: params.id, published:true },
     include: {
       quizType: true,
-      questions: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }
+      questions: { select:{id:true,title:true,mediaType:true,mediaFilePath:true,audioStart:true,audioOnePath:true,audioThreePath:true,audioFivePath:true,audioTenPath:true,videoStart:true,videoEnd:true},orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }
     }
   });
 
@@ -32,7 +32,7 @@ export default async function TopicPage({ params }: { params: { id: string } }) 
 
   const questions = topic.questions
     .filter((question) => isQuestionMediaType(question.mediaType))
-    .map((question) => ({ ...question, mediaType: question.mediaType as QuestionMediaType }));
+    .map((question) => ({ ...question, mediaFilePath:question.mediaFilePath??"", mediaType: question.mediaType as QuestionMediaType }));
 
   return (
     <QuestionPlayer key={topic.id} topicId={topic.id} category={topic.quizType.type} topicTitle={topic.title} questions={questions} />

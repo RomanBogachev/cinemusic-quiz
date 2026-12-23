@@ -22,7 +22,7 @@ export default async function CategoryPage({ params }: { params: { type: string 
   }
 
   const topics = await prisma.topicCard.findMany({
-    where: { quizType: { type: params.type } },
+    where: { published:true, quizType: { type: params.type } },
     include: { _count: { select: { questions: true } } },
     orderBy: { createdAt: "desc" },
   });
