@@ -1,3 +1,5 @@
+import { editorSource } from "@/lib/sourceFiles";
+import { hasAudioSet, sourceAvailable } from "@/lib/ready";
 import { ArrowLeft, Edit3, FileQuestion, Music, Video } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -52,6 +54,7 @@ export default async function QuestionPreviewPage({ params }: { params: { id: st
     include: { topicCard: { include: { quizType: true } } }
   });
   if (!question) notFound();
+  const preview = hasAudioSet(question) && !sourceAvailable(question.mediaFilePath) ? question.audioTenPath : question.mediaFilePath;
 
   return (
     <AdminLayout>
@@ -77,7 +80,7 @@ export default async function QuestionPreviewPage({ params }: { params: { id: st
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        {question.mediaFilePath?<MediaPreview mediaType={question.mediaType} mediaFilePath={question.mediaFilePath} />:<p>{question.mediaType==="text"?question.title:"Ожидает загрузки"}</p>}
+        {preview?<MediaPreview mediaType={question.mediaType} mediaFilePath={editorSource(preview)} />:<p>{question.mediaType==="text"?question.title:"Ожидает загрузки"}</p>}
 
         <aside className="apple-card h-fit space-y-4 p-5">
           <div>

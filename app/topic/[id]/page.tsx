@@ -1,3 +1,4 @@
+import { playableClip } from "@/lib/ready";
 import { notFound } from "next/navigation";
 import { AuthRequiredCard } from "@/components/AuthRequiredCard";
 import { QuestionPlayer } from "@/components/QuestionPlayer";
@@ -49,7 +50,13 @@ export default async function TopicPage({ params }: { params: { id: string } }) 
     .filter((question) => isQuestionMediaType(question.mediaType))
     .map((question) => ({
       ...question,
-      mediaFilePath: question.mediaFilePath ?? "",
+      mediaFilePath: question.mediaType === "audio" ? "" : question.mediaFilePath ?? "",
+      ...(question.mediaType === "audio" && {
+        audioOnePath: playableClip(question, question.audioOnePath, 1),
+        audioThreePath: playableClip(question, question.audioThreePath, 3),
+        audioFivePath: playableClip(question, question.audioFivePath, 5),
+        audioTenPath: playableClip(question, question.audioTenPath, 10),
+      }),
       mediaType: question.mediaType as QuestionMediaType,
     }));
 

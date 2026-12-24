@@ -34,7 +34,7 @@ export default async function EditTopicPage({
     answer: q.answer,
     title: q.title,
     type: q.mediaType,
-    missing: q.mediaType !== "text" && !q.mediaFilePath,
+    missing: q.mediaType !== "text" && !q.mediaFilePath && !ready(q),
     ready: ready(q),
   }));
   const main = searchParams.tab === "main";

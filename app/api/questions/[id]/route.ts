@@ -1,3 +1,4 @@
+import { AudioClipError, prepareAudio } from "@/lib/audioClips";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
@@ -71,6 +72,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   }
 
   let data = parsed.data;
+  let clips: Awaited<ReturnType<typeof prepareAudio>>;
   let trimmedVideo: Awaited<ReturnType<typeof trimVideoSegment>> | null = null;
   const nextMediaType = data.mediaType ?? existingQuestion.mediaType;
   const nextMediaFilePath = data.mediaFilePath === undefined ? existingQuestion.mediaFilePath : data.mediaFilePath;
@@ -86,8 +88,6 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       data.mediaFilePath = null;
       if (data.metadata) delete data.metadata.media;
     }
-    if (videoFileChanged || (data.audioStart !== undefined && data.audioStart !== existingQuestion.audioStart))
-      Object.assign(data, { audioOnePath: null, audioThreePath: null, audioFivePath: null, audioTenPath: null });
     if (shouldTrimVideo && nextMediaFilePath) {
       trimmedVideo = await trimVideoSegment({
         mediaFilePath: nextMediaFilePath,
@@ -102,6 +102,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       };
     }
 
+    clips = await prepareAudio(data, existingQuestion);
     const question = await prisma.$transaction(async (tx) => {
       const q = await tx.question.update({ where: { id: params.id, updatedAt: existingQuestion.updatedAt }, data });
       if (existingQuestion.topicCardId !== q.topicCardId)
@@ -112,9 +113,12 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       if (!ready(q)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
       return q;
     });
+    await clips?.committed();
     // Other questions may still refer to either source. Detach without reclaiming shared files.
     return NextResponse.json({ ...question, ready: ready(question) });
   } catch (error) {
+    await clips?.rolledBack();
+    if (error instanceof AudioClipError) return NextResponse.json({ error: error.message }, { status: 422 });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") return conflict();
     const message = error instanceof Error ? error.message : "Не удалось сохранить вопрос";
     return NextResponse.json({ error: message }, { status: 400 });

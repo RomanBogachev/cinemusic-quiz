@@ -1,3 +1,4 @@
+import { editorSource } from "@/lib/sourceFiles";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -50,18 +51,18 @@ export default async function QuizPreview({
         {error ? (
           <p role="status">{error}</p>
         ) : (
-          q?.mediaFilePath &&
+          q && (q.mediaFilePath || q.mediaType === "audio") &&
           (q.mediaType === "image" ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className="mx-auto max-h-[53vh] object-contain" src={q.mediaFilePath} alt="Кадр вопроса" />
+            <img className="mx-auto max-h-[53vh] object-contain" src={q.mediaFilePath!} alt="Кадр вопроса" />
           ) : q.mediaType === "audio" ? (
             <SegmentPlayer
-              src={q.mediaFilePath}
+              src={editorSource(q.mediaFilePath ?? "")}
               start={q.audioStart ?? 0}
               segments={{ 1: q.audioOnePath, 3: q.audioThreePath, 5: q.audioFivePath, 10: q.audioTenPath }}
             />
           ) : (
-            <SegmentPlayer src={q.mediaFilePath} start={q.videoStart ?? 0} end={q.videoEnd ?? 0} />
+            <SegmentPlayer src={q.mediaFilePath!} start={q.videoStart ?? 0} end={q.videoEnd ?? 0} />
           ))
         )}
         {q && (

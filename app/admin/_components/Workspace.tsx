@@ -40,8 +40,10 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
   const [message, setMessage] = useState("");
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get("imported") === "1") {
-      setMessage("Квиз создан как черновик");
+    const saved = url.searchParams.get("saved") === "1";
+    if (saved || url.searchParams.get("imported") === "1") {
+      setMessage(saved ? "Вопрос сохранён" : "Квиз создан как черновик");
+      url.searchParams.delete("saved");
       url.searchParams.delete("imported");
       window.history.replaceState(window.history.state, "", url);
     }

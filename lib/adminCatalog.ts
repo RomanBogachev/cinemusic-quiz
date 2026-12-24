@@ -23,6 +23,10 @@ export async function getAdminCatalog() {
           mediaFilePath: true,
           videoStart: true,
           videoEnd: true,
+          audioOnePath: true,
+          audioThreePath: true,
+          audioFivePath: true,
+          audioTenPath: true,
           audioStart: true,
           audioEnd: true,
         },
@@ -42,7 +46,7 @@ export async function getAdminCatalog() {
         (q) => (q.mediaType === "text" || q.mediaType === type) && ready(q),
       ).length;
       const missing = questions.filter(
-        (q) => q.mediaType !== "text" && !q.mediaFilePath,
+        (q) => q.mediaType !== "text" && !q.mediaFilePath && !ready(q),
       ).length;
       const ordered = questions.every(
         (q, i) =>

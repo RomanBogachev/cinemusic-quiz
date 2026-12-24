@@ -27,6 +27,7 @@ export function useEditGuard() {
       e.returnValue = true;
     }
     function confirmExit() {
+      if (document.querySelector('form[aria-busy="true"]')) return false;
       if (!dirty.current) return true;
       if (!confirmDiscard()) return false;
       mark(false);

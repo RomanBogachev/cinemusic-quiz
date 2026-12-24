@@ -1,6 +1,6 @@
 "use client";
 
-import { Pause, Play, Save, Square } from "lucide-react";
+import { Info, Pause, Play, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import RegionsPlugin from "wavesurfer.js/dist/plugins/regions.esm.js";
@@ -41,15 +41,13 @@ type RegionsPluginLike = ReturnType<typeof RegionsPlugin.create> & {
 };
 
 type AudioWaveformEditorProps = {
-  questionId?: string;
   src: string;
   initialStart?: number | null;
   initialEnd?: number | null;
   uploadStatus?: "idle" | "uploading" | "error" | "done";
   uploadError?: string | null;
-  onRangeChange?: (range: { start: number; end: number }) => void;
-  expectedUpdatedAt?: string;
-  onSaved?: (updatedAt: string) => void;
+  onStartChange: (start: number) => void;
+  onDuration: (duration: number) => void;
 };
 
 const segmentDurations = [1, 3, 5, 10] as const;
@@ -69,6 +67,11 @@ function formatTime(value: number) {
   const seconds = safeValue % 60;
 
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function formatSelectionTime(value: number) {
+  const ms = Math.round(value * 1000);
+  return formatTime(ms / 1000) + "." + String(ms % 1000).padStart(3, "0");
 }
 
 function formatRulerTime(value: number) {
@@ -138,15 +141,13 @@ function isEditableTarget(target: EventTarget | null) {
 }
 
 export function AudioWaveformEditor({
-  questionId,
   src,
   initialStart = 0,
   initialEnd = null,
   uploadStatus = "idle",
   uploadError = null,
-  onRangeChange,
-  expectedUpdatedAt,
-  onSaved
+  onStartChange,
+  onDuration
 }: AudioWaveformEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -158,14 +159,14 @@ export function AudioWaveformEditor({
   const segmentDragRef = useRef<SegmentDragState | null>(null);
   const timelineZoomDragRef = useRef<TimelineZoomDragState | null>(null);
   const segmentRafRef = useRef<number | null>(null);
-  const onRangeChangeRef = useRef(onRangeChange);
+  const onStartChangeRef = useRef(onStartChange);
+  const onDurationRef = useRef(onDuration);
   const initialStartRef = useRef(initialStart ?? 0);
   const initialEndRef = useRef(initialEnd);
   const startRef = useRef(initialStart ?? 0);
   const endRef = useRef(initialEnd ?? (initialStart ?? 0) + 1);
   const durationRef = useRef(0);
   const currentTimeRef = useRef(0);
-  const hasSelectedSegmentRef = useRef(initialEnd !== null);
   const activeDurationRef = useRef<number | null>(null);
   const selectedDurationRef = useRef(1);
 
@@ -174,7 +175,6 @@ export function AudioWaveformEditor({
   const [start, setStart] = useState(initialStart ?? 0);
   const [end, setEnd] = useState((initialStart ?? 0) + 1);
   const [playing, setPlaying] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [timelineViewportWidth, setTimelineViewportWidth] = useState(0);
@@ -191,7 +191,6 @@ export function AudioWaveformEditor({
   const segmentStartPercent = duration > 0 ? clamp((start / duration) * 100, 0, 100) : 0;
   const segmentWidthPercent = duration > 0 ? clamp((selectedDuration / duration) * 100, 0, 100) : 0;
   const viewportDuration = duration > 0 ? duration / zoomLevel : 0;
-  const viewportEnd = duration > 0 ? clamp(viewportStart + viewportDuration, 0, duration) : 0;
   const viewportStartPercent = duration > 0 ? clamp((viewportStart / duration) * 100, 0, 100) : 0;
   const viewportWidthPercent = duration > 0 ? clamp((viewportDuration / duration) * 100, 0, 100) : 100;
   const zoomSelectionStartPercent = timelineZoomSelection && duration > 0 ? clamp((timelineZoomSelection.start / duration) * 100, 0, 100) : 0;
@@ -200,8 +199,9 @@ export function AudioWaveformEditor({
   const rulerTicks = useMemo(() => buildRulerTicks(duration, rulerWidth), [duration, rulerWidth]);
 
   useEffect(() => {
-    onRangeChangeRef.current = onRangeChange;
-  }, [onRangeChange]);
+    onStartChangeRef.current = onStartChange;
+    onDurationRef.current = onDuration;
+  }, [onStartChange, onDuration]);
 
   useEffect(() => {
     const element = timelineViewportRef.current;
@@ -230,12 +230,11 @@ export function AudioWaveformEditor({
   initialEndRef.current = initialEnd;
 
   const syncRange = useCallback((nextStart: number, nextEnd: number, syncRegion = true) => {
-    const nextRange = { start: nextStart, end: nextEnd };
+    if (nextStart !== startRef.current) onStartChangeRef.current(nextStart);
     startRef.current = nextStart;
     endRef.current = nextEnd;
     setStart(nextStart);
     setEnd(nextEnd);
-    onRangeChangeRef.current?.(nextRange);
     if (syncRegion) {
       regionRef.current?.setOptions({ start: nextStart, end: nextEnd, color: regionColor });
     }
@@ -253,7 +252,6 @@ export function AudioWaveformEditor({
       if (nextSegmentDuration > 0 && safeDuration > 0) {
         const nextStart = clamp(safeTime, 0, Math.max(0, safeDuration - minSegmentDuration));
         const nextEnd = clamp(nextStart + nextSegmentDuration, nextStart + minSegmentDuration, safeDuration);
-        hasSelectedSegmentRef.current = true;
         syncRange(nextStart, nextEnd);
       }
     }
@@ -355,6 +353,7 @@ export function AudioWaveformEditor({
 
       durationRef.current = fileDuration;
       setDuration(fileDuration);
+      onDurationRef.current(fileDuration);
       setReady(true);
       setZoomLevel(1);
       setViewportStart(0);
@@ -362,7 +361,6 @@ export function AudioWaveformEditor({
       currentTimeRef.current = safeStart;
       setCurrentTime(safeStart);
       wave.setTime(safeStart);
-      hasSelectedSegmentRef.current = initialEndRef.current !== null;
 
       regionRef.current = regions.addRegion({
         start: safeStart,
@@ -371,9 +369,12 @@ export function AudioWaveformEditor({
         drag: true,
         resize: true
       });
+      // Restoring a saved selection is not an edit.
+      startRef.current = safeStart;
       syncRange(safeStart, safeEnd, false);
     });
 
+    wave.on("error", () => setError("Не удалось прочитать аудиофайл. Загрузите исходный трек заново."));
     wave.on("play", () => setPlaying(true));
     wave.on("pause", () => setPlaying(false));
     wave.on("finish", () => {
@@ -398,7 +399,6 @@ export function AudioWaveformEditor({
       if (nextSegmentDuration > 0 && durationRef.current > 0) {
         const nextStart = clamp(nextTime, 0, Math.max(0, durationRef.current - minSegmentDuration));
         const nextEnd = clamp(nextStart + nextSegmentDuration, nextStart + minSegmentDuration, durationRef.current);
-        hasSelectedSegmentRef.current = true;
         syncRange(nextStart, nextEnd);
       }
       setError(null);
@@ -406,7 +406,6 @@ export function AudioWaveformEditor({
     regions.on("region-updated", (region) => {
       const nextStart = clamp(region.start, 0, Math.max(0, durationRef.current - minSegmentDuration));
       const nextEnd = clamp(region.end, nextStart + minSegmentDuration, durationRef.current || region.end);
-      hasSelectedSegmentRef.current = true;
       syncRange(nextStart, nextEnd, false);
       setError(null);
     });
@@ -478,7 +477,6 @@ export function AudioWaveformEditor({
     }
 
     setError(null);
-    hasSelectedSegmentRef.current = true;
     syncRange(nextStart, nextEnd);
     await playSegment(nextStart, nextEnd);
   }
@@ -600,7 +598,6 @@ export function AudioWaveformEditor({
     stopSegmentPlaybackMonitor();
     waveRef.current?.pause();
     setPlaying(false);
-    hasSelectedSegmentRef.current = true;
     segmentDragRef.current = {
       mode,
       pointerStart: secondsFromPointer(event.clientX),
@@ -716,96 +713,47 @@ export function AudioWaveformEditor({
     }
   }
 
-  async function saveSegments() {
-    if (!questionId) {
-      setError("Сначала сохраните вопрос, затем можно создать постоянные аудионарезки.");
-      return;
-    }
-    if (endRef.current <= startRef.current) {
-      setError("Выберите фрагмент на шкале времени");
-      return;
-    }
-    if (startRef.current + 10 > durationRef.current) {
-      setError("Для четырёх нарезок нужно не меньше 10 секунд от выбранного начала.");
-      return;
-    }
-    setError(null);
-    setSaving(true);
-    try {
-      const response = await fetch("/api/audio/segments", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        // All four clips share the same one-second base, independent of the preview preset.
-        body: JSON.stringify({ questionId, expectedUpdatedAt, startTime: startRef.current, endTime: startRef.current + 1 })
-      });
-      const payload = (await response.json()) as { error?: string; question: { updatedAt: string } };
-      if (!response.ok) {
-        setError(payload.error ?? "Не удалось сохранить нарезки");
-        return;
-      }
-      onSaved?.(payload.question.updatedAt);
-    } catch {
-      setError("Не удалось сохранить нарезки. Проверьте соединение.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
     <div
       ref={rootRef}
       tabIndex={0}
       onKeyDown={handleEditorKeyDown}
       onPointerDownCapture={handleEditorPointerDownCapture}
-      className="max-w-full overflow-hidden rounded-[28px] border border-emerald-300/30 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.18),transparent_36%),radial-gradient(circle_at_bottom_right,rgba(20,184,166,0.12),transparent_32%),#020617] p-4 shadow-[0_24px_78px_rgba(15,23,42,0.32),inset_0_1px_0_rgba(255,255,255,0.08)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300/30 md:p-5"
+      className="max-w-full"
     >
-      <div className="mb-4 flex flex-col justify-between gap-3 rounded-[22px] border border-white/[0.12] bg-slate-900/[0.72] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] md:flex-row md:items-end">
-        <div>
-          <div className="mb-2 inline-flex rounded-full border border-emerald-200/70 bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em] text-emerald-950 shadow-[0_8px_20px_rgba(16,185,129,0.16)]">
-            Точный таймлайн
-          </div>
-          <h3 className="text-2xl font-extrabold tracking-[-0.04em] text-white">Редактор аудиофрагмента</h3>
-          <p className="mt-1 max-w-3xl text-sm font-medium leading-6 text-slate-200">
-            Установите курсор и выберите длительность. Пробел запускает и приостанавливает трек.
-          </p>
-        </div>
-        <div className="shrink-0 whitespace-nowrap rounded-full border border-cyan-200/40 bg-cyan-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_26px_rgba(103,232,249,0.16)]">
-          {formatTime(currentTime)} / {duration ? formatTime(duration) : "..."}
-        </div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-semibold">Редактор аудиофрагмента</h3>
+        <span className="text-sm tabular-nums text-muted">
+          {formatTime(currentTime)} / {duration ? formatTime(duration) : "…"}
+        </span>
       </div>
-
-      <div className="relative max-w-full overflow-hidden rounded-[24px] border border-emerald-300/20 bg-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-        {!ready && (
+      <div className="relative max-w-full overflow-hidden rounded-xl border border-[var(--studio-line)] bg-[#10161e]">
+        {!ready && !error && (
           <div className="pointer-events-none absolute inset-x-4 top-1/2 z-20 -translate-y-1/2 rounded-2xl border border-emerald-300/20 bg-slate-950/90 px-4 py-3 text-center text-sm font-semibold text-slate-200 shadow-lg backdrop-blur">
             Загружаем звуковую волну…
           </div>
         )}
 
-        <div className="border-b border-white/[0.08] bg-slate-950/58 px-4 py-3">
+        <div className="px-4 pt-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-300">
-              Обзор
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold tabular-nums text-slate-200">
-                {formatTime(viewportStart)} — {formatTime(viewportEnd)}
-              </span>
-              <div className="inline-flex items-center overflow-hidden rounded-full border border-white/15 bg-slate-950/70 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+            <span className="text-sm text-muted">Обзор трека</span>
+            <div className="flex flex-wrap items-center gap-1">
+              <div className="inline-flex items-center gap-1">
                 <button
                   type="button"
-                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+                  className="rounded-lg px-3 py-2 text-sm text-muted hover:bg-white/10 disabled:opacity-50"
                   aria-label="Уменьшить масштаб аудио"
                   onClick={() => changeZoom("out")}
                   disabled={!ready || zoomLevel <= zoomLevels[0] + 0.01}
                 >
                   −
                 </button>
-                <span className="min-w-12 px-2 text-center text-[11px] font-extrabold tabular-nums text-cyan-100">
+                <span className="min-w-12 px-2 text-center text-[11px] font-extrabold tabular-nums text-muted">
                   {formatZoomLevel(zoomLevel)}
                 </span>
                 <button
                   type="button"
-                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+                  className="rounded-lg px-3 py-2 text-sm text-muted hover:bg-white/10 disabled:opacity-50"
                   aria-label="Увеличить масштаб аудио"
                   onClick={() => changeZoom("in")}
                   disabled={!ready || zoomLevel >= zoomLevels[zoomLevels.length - 1] - 0.01}
@@ -814,7 +762,7 @@ export function AudioWaveformEditor({
                 </button>
                 <button
                   type="button"
-                  className="rounded-full px-3 py-1.5 text-xs font-extrabold text-cyan-950 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-slate-500 enabled:bg-cyan-50"
+                  className="rounded-lg px-3 py-2 text-sm text-muted hover:bg-white/10 disabled:opacity-50"
                   onClick={fitTimeline}
                   disabled={!ready || zoomLevel <= 1.01}
                 >
@@ -976,101 +924,52 @@ export function AudioWaveformEditor({
         </div>
       </div>
 
-      {uploadStatus === "uploading" && <p className="mt-3 rounded-2xl border border-cyan-200/[0.55] bg-cyan-50 px-3 py-2 text-sm font-semibold text-cyan-950">Загрузка аудио в фоне...</p>}
-      {uploadStatus === "error" && <p className="mt-3 rounded-2xl border border-rose-200/70 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-950">{uploadError ?? "Не удалось загрузить аудио"}</p>}
-      {error && <p className="mt-3 rounded-2xl border border-rose-200/70 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-950">{error}</p>}
+      {uploadStatus === "uploading" && <p className="mt-2 text-sm text-muted">Загружаем аудио…</p>}
+      {uploadStatus === "error" && <p className="mt-2 text-sm text-danger">{uploadError ?? "Не удалось загрузить аудио"}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
 
-      <div className="mt-4 grid gap-3">
-        <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/[0.12] bg-slate-900/70 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-          <span className="px-2 text-xs font-extrabold uppercase tracking-[0.18em] text-slate-200">Трек</span>
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-emerald-200 bg-emerald-100 px-4 py-2 text-sm font-extrabold text-emerald-950 shadow-[0_10px_28px_rgba(16,185,129,0.18)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200/[0.55] active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
-            onClick={() => void playPause()}
-            disabled={!ready}
-          >
-            {playing ? <Pause size={18} /> : <Play size={18} />}
+      <div className="mt-3 grid gap-3">
+        <div role="group" aria-label="Трек" className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase text-muted">Трек</span>
+          <button type="button" className="btn" onClick={() => void playPause()} disabled={!ready} aria-keyshortcuts="Space">
+            {playing ? <Pause size={16} /> : <Play size={16} />}
             {playing ? "Пауза" : "Воспроизвести"}
           </button>
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-extrabold text-slate-950 shadow-[0_10px_28px_rgba(255,255,255,0.12)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-100/45 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
-            onClick={stop}
-            disabled={!ready}
-          >
-            <Square size={18} />
-            Стоп
+          <button type="button" className="btn" onClick={stop} disabled={!ready} aria-label="Стоп" title="Стоп">
+            <Square size={16} />
           </button>
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-full border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-sm font-extrabold text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.16)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/50 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
-            onClick={() => nudgePlayhead(-0.5)}
-            disabled={!ready}
-            aria-label="Сдвинуть курсор на 0,5 секунды назад"
-          >
-            -0.5 сек
+          <button type="button" className="btn" onClick={() => nudgePlayhead(-0.5)} disabled={!ready}
+            aria-label="Сдвинуть курсор на 0,5 секунды назад">
+            −0,5 с
           </button>
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-full border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-sm font-extrabold text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.16)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/50 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
-            onClick={() => nudgePlayhead(0.5)}
-            disabled={!ready}
-            aria-label="Сдвинуть курсор на 0,5 секунды вперёд"
-          >
-            +0.5 сек
+          <button type="button" className="btn" onClick={() => nudgePlayhead(0.5)} disabled={!ready}
+            aria-label="Сдвинуть курсор на 0,5 секунды вперёд">
+            +0,5 с
           </button>
-          <div className="ml-auto w-full rounded-xl border border-cyan-200/70 bg-cyan-50 px-3 py-2 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.12)] sm:w-auto">
-            Текущий момент: {formatTime(currentTime)}
-          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/[0.12] bg-slate-900/70 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-          <span className="px-2 text-xs font-extrabold uppercase tracking-[0.18em] text-slate-200">Фрагмент</span>
+        <div role="group" aria-label="Фрагмент" className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase text-muted">Фрагмент</span>
           {segmentDurations.map((seconds) => (
             <button
               key={seconds}
               type="button"
               aria-pressed={activeDuration === seconds}
-              className="btn disabled:opacity-50 aria-pressed:!bg-[#d9b875] aria-pressed:!text-[#181b22]"
+              className={activeDuration === seconds ? "btn btn-primary" : "btn"}
               onClick={() => void chooseSegment(seconds)}
-              disabled={!ready}
+              disabled={!ready || start + seconds > duration}
             >
-              {seconds} сек
+              <Play size={15} /> {seconds} с
             </button>
           ))}
-          <div className="ml-auto grid w-full min-w-0 grid-cols-3 overflow-hidden rounded-xl border border-amber-200/70 bg-amber-50 text-xs font-extrabold tabular-nums text-amber-950 shadow-[0_10px_24px_rgba(251,191,36,0.14)] sm:w-auto">
-            <span className="border-r border-amber-200 px-1 py-2 sm:px-3">
-              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Начало</span>
-              {formatTime(start)}
-            </span>
-            <span className="border-r border-amber-200 px-1 py-2 sm:px-3">
-              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Конец</span>
-              {formatTime(end)}
-            </span>
-            <span className="px-1 py-2 sm:px-3">
-              <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Длина</span>
-              {formatTime(selectedDuration)}
-            </span>
-          </div>
+          <span className="ml-auto text-sm tabular-nums text-muted">
+            {formatSelectionTime(start)} — {formatSelectionTime(end)}
+          </span>
         </div>
-
-        <div className="flex flex-col items-end gap-2">
-          {questionId ? (
-            <button
-              type="button"
-              className="btn btn-primary disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-800 disabled:text-slate-200 disabled:shadow-none"
-              onClick={() => void saveSegments()}
-              disabled={!ready || saving}
-            >
-              <Save size={18} />
-              {saving ? "Сохраняю..." : "Создать нарезки 1, 3, 5 и 10 с"}
-            </button>
-          ) : (
-            <p className="max-w-md rounded-2xl border border-white/[0.10] bg-white/[0.04] px-3 py-2 text-right text-xs font-semibold leading-5 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-              Нарезки будут доступны после сохранения вопроса.
-            </p>
-          )}
-        </div>
+        <p className="flex items-start gap-2 text-sm text-muted">
+          <Info size={16} className="mt-0.5 shrink-0" />
+          Фрагменты 1, 3, 5 и 10 с обновляются при сохранении вопроса.
+        </p>
       </div>
     </div>
   );

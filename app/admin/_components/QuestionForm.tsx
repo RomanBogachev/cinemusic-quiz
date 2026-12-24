@@ -3,10 +3,10 @@
 import { useEditGuard } from "./useEditGuard";
 import { Brief, readBrief } from "./Brief";
 import type { Question } from "@prisma/client";
-import { Save } from "lucide-react";
+import { LoaderCircle, Save } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AudioWaveformEditor } from "@/components/AudioWaveformEditor";
 import { MediaUploadField } from "@/components/MediaUploadField";
 import { VideoTrimmer } from "@/components/admin/video/VideoTrimmer";
@@ -59,7 +59,8 @@ export function QuestionForm({
 }: QuestionFormProps) {
   const router = useRouter();
   const { mark, changed } = useEditGuard();
-  const [version, setVersion] = useState(question?.updatedAt.toISOString());
+  const version = question?.updatedAt.toISOString();
+  const submitting = useRef(false);
   const fill = workspace === "fill" && question?.mediaType !== "text";
   const answerInputId = useId();
   const [topicCardId, setTopicCardId] = useState(
@@ -73,7 +74,31 @@ export function QuestionForm({
   const [answer, setAnswer] = useState(question?.answer ?? "");
   const [mediaFilePath, setMediaFilePath] = useState(question?.mediaFilePath ?? "");
   const [audioStart, setAudioStart] = useState(question?.audioStart?.toString() ?? "0");
-  const [audioEnd, setAudioEnd] = useState(question?.audioEnd?.toString() ?? "");
+  const [audioDuration, setAudioDuration] = useState<number>();
+  const [audioInfo, setAudioInfo] = useState<{
+    hasSource: boolean;
+    needsGeneration: boolean;
+    duration: number | null;
+  } | null>();
+  const originalAudioId = question?.mediaType === "audio" && question.mediaFilePath ? question.id : undefined;
+  useEffect(() => {
+    if (!originalAudioId) return;
+    const controller = new AbortController();
+    setAudioInfo(undefined);
+    fetch("/api/audio/segments?questionId=" + encodeURIComponent(originalAudioId), {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const info = await response.json();
+        if (!controller.signal.aborted) setAudioInfo(info);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAudioInfo(null);
+      });
+    return () => controller.abort();
+  }, [originalAudioId, version]);
   const [localPreviewSrc, setLocalPreviewSrc] = useState<string | null>(null);
   const [uploadState, setUploadState] = useState<{ loading: boolean; error: string | null }>({
     loading: false,
@@ -95,7 +120,19 @@ export function QuestionForm({
     question.topicCardId === topicCardId &&
     question.mediaType !== expectedMediaType,
   );
-  const audioEditorSrc = mediaType === "audio" ? (localPreviewSrc ?? mediaFilePath) : "";
+  const isAudio = mediaType === "audio";
+  const originalSource = isAudio && !!originalAudioId && mediaFilePath === question?.mediaFilePath;
+  const checking = originalSource && audioInfo === undefined;
+  const clipsOnly = isAudio && !mediaFilePath && question?.mediaFilePath == null &&
+    !!(question?.audioOnePath && question.audioThreePath && question.audioFivePath && question.audioTenPath);
+  const missingSource = clipsOnly || (originalSource && audioInfo?.hasSource === false);
+  const audioEditorSrc = isAudio && !checking && !missingSource
+    ? localPreviewSrc ?? mediaFilePath.replace(/^\/uploads\/audio\//, "/api/admin/audio/legacy/")
+    : "";
+  const changedAudio = isAudio && !!mediaFilePath && (!originalSource || Number(audioStart) !== (question?.audioStart ?? 0));
+  const duration = (originalSource && audioInfo?.duration) || audioDuration;
+  const tooLate = !!audioEditorSrc && duration != null && Number(audioStart) + 10 > duration;
+  const generating = !!audioEditorSrc && !tooLate && (changedAudio || audioInfo?.needsGeneration);
   const similarAnswers = useMemo(() => {
     const normalizedAnswer = normalizeAnswer(answer);
     if (normalizedAnswer.length < 3) return [];
@@ -141,12 +178,17 @@ export function QuestionForm({
       return;
     }
 
-    if (loading || pending) return;
+    if (loading || pending || submitting.current || checking) return;
+    if (changedAudio && (duration == null || tooLate)) {
+      setError(tooLate ? "Выберите начало не менее чем за 10 секунд до конца." : "Дождитесь загрузки таймлайна.");
+      return;
+    }
     const advance = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "next";
-    if (advance && mediaType !== "text" && !mediaFilePath) {
+    if (advance && mediaType !== "text" && !mediaFilePath && !clipsOnly) {
       setError("Добавьте файл или пропустите вопрос.");
       return;
     }
+    submitting.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -162,8 +204,8 @@ export function QuestionForm({
           mediaType,
           mediaFilePath: mediaFilePath || null,
           sortOrder,
-          audioStart: mediaType === "audio" ? audioStart : null,
-          audioEnd: mediaType === "audio" ? audioEnd : null,
+          audioStart: isAudio ? (missingSource ? question?.audioStart : Number(audioStart)) : null,
+          audioEnd: isAudio ? undefined : null,
           videoStart: mediaType === "video" ? videoStart : null,
           videoEnd: mediaType === "video" ? videoEnd : null,
         }),
@@ -179,11 +221,13 @@ export function QuestionForm({
         return;
       }
       const base = `/admin/topics/${payload.topicCardId ?? topicCardId}`;
-      router.push(!question && payload.id ? base + "?tab=questions&q=" + payload.id : base);
+      const destination = payload.id && (!question || isAudio) ? base + "?tab=questions&q=" + payload.id : base;
+      router.push(isAudio ? destination + (destination.includes("?") ? "&" : "?") + "saved=1" : destination);
       router.refresh();
     } catch {
       setError("Нет ответа сервера. Правки сохранены в форме.");
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   }
@@ -191,10 +235,11 @@ export function QuestionForm({
   return (
     <form
       data-dirty={changed}
+      aria-busy={loading || pending}
       onSubmit={submit}
       onChangeCapture={() => mark()}
       onPointerDownCapture={(e) => {
-        if ((e.target as HTMLElement).closest("[data-timeline]")) mark();
+        if (!isAudio && (e.target as HTMLElement).closest("[data-timeline]")) mark();
       }}
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -363,6 +408,11 @@ export function QuestionForm({
                   value={mediaFilePath}
                   onChange={(path) => {
                     mark();
+                    if (isAudio) {
+                      setAudioStart("0");
+                      setAudioDuration(undefined);
+                      setError(null);
+                    }
                     setMediaFilePath(path);
                   }}
                   onLocalPreviewChange={setLocalPreviewSrc}
@@ -381,19 +431,13 @@ export function QuestionForm({
                   className="mx-auto max-h-80 max-w-full object-contain"
                 />
               )}
-              {mediaType === "audio" && (
-                <div className="grid gap-3">
-                  {audioEditorSrc && (
-                    <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-sm leading-5 text-emerald-200">
-                      Выберите начало фрагмента на звуковой дорожке ниже.
-                    </div>
-                  )}
-                  {!audioEditorSrc && (
-                    <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
-                      Загрузите аудиофайл, чтобы выбрать начало фрагмента.
-                    </div>
-                  )}
-                </div>
+              {isAudio && (checking || missingSource || !audioEditorSrc || (originalSource && audioInfo === null)) && (
+                <p className="text-sm text-muted" role="status">
+                  {checking ? "Проверяем исходный трек…" : missingSource ?
+                    "Исходный трек недоступен. Существующие фрагменты сохранятся. Для изменения начала загрузите полный трек." :
+                    originalSource && audioInfo === null ? "Не удалось проверить аудио. Сервер повторит проверку при сохранении." :
+                    "Загрузите аудиофайл, чтобы выбрать начало фрагмента."}
+                </p>
               )}
 
               {mediaType === "video" && !mediaFilePath && (
@@ -401,7 +445,7 @@ export function QuestionForm({
                   Загрузите mp4-файл, чтобы открыть таймлайн и выбрать фрагмент для проигрывания в квизе.
                 </div>
               )}
-              {mediaFilePath && (
+              {mediaFilePath && !missingSource && (
                 <button
                   type="button"
                   className="btn"
@@ -423,21 +467,28 @@ export function QuestionForm({
         {mediaType === "audio" && audioEditorSrc && (
           <div data-timeline className="mt-6 min-w-0">
             <AudioWaveformEditor
-              expectedUpdatedAt={version}
-              questionId={question?.mediaFilePath === mediaFilePath ? question?.id : undefined}
+              key={audioEditorSrc}
               src={audioEditorSrc}
-              initialStart={Number(audioStart) || question?.audioStart || 0}
-              initialEnd={audioEnd ? Number(audioEnd) : question?.audioEnd}
+              initialStart={Number(audioStart)}
+              initialEnd={originalSource ? question?.audioEnd : null}
               uploadStatus={
                 uploadState.loading ? "uploading" : uploadState.error ? "error" : mediaFilePath ? "done" : "idle"
               }
               uploadError={uploadState.error}
-              onRangeChange={({ start, end }) => {
-                setAudioStart(start.toString());
-                setAudioEnd(end.toString());
+              onDuration={setAudioDuration}
+              onStartChange={(start) => {
+                if (submitting.current) return;
+                mark();
+                setAudioStart(String(start));
+                setError(null);
               }}
-              onSaved={setVersion}
             />
+            {tooLate && (
+              <p role="alert" className="mt-2 text-sm text-warning">
+                До конца трека меньше 10 секунд. {duration! < 10 ? "Загрузите более длинный трек." : "Выберите начало раньше."}
+                {!changedAudio && " Текст можно сохранить без обновления фрагментов."}
+              </p>
+            )}
           </div>
         )}
 
@@ -461,17 +512,22 @@ export function QuestionForm({
           </p>
         )}
         <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
-          {changed && <span className="mr-auto text-sm text-muted">Есть несохранённые изменения</span>}
+          {loading && generating ? (
+            <span className="mr-auto flex items-center gap-2 text-sm text-muted" role="status">
+              <LoaderCircle size={16} className="shrink-0 motion-safe:animate-spin" />
+              Сохранение вопроса и обновление аудиофрагментов…
+            </span>
+          ) : changed && !loading && <span className="mr-auto text-sm text-muted">Есть несохранённые изменения</span>}
           <button
             type="submit"
             className={workspace ? "btn" : "btn btn-primary w-full sm:w-auto"}
-            disabled={loading || uploadState.loading}
+            disabled={loading || uploadState.loading || checking || (changedAudio && tooLate)}
           >
             <Save size={18} />
             {loading ? "Сохраняю..." : "Сохранить вопрос"}
           </button>
           {workspace && (
-            <button type="submit" className="btn btn-primary" value="next" disabled={loading || uploadState.loading}>
+            <button type="submit" className="btn btn-primary" value="next" disabled={loading || uploadState.loading || checking || (changedAudio && tooLate)}>
               Сохранить и далее
             </button>
           )}

@@ -52,6 +52,8 @@ export async function cutAudioSegment(inputPath: string, outputPath: string, sta
     inputPath,
     "-t",
     duration.toFixed(3),
+    "-map", "0:a:0",
+    "-map_metadata", "-1",
     "-vn",
     "-c:a",
     "libmp3lame",

@@ -1,3 +1,4 @@
+import { AudioClipError, prepareAudio } from "@/lib/audioClips";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
@@ -108,6 +109,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Некорректные данные" }, { status: 400 });
   }
   let data = parsed.data;
+  let clips: Awaited<ReturnType<typeof prepareAudio>>;
   let trimmedVideo: Awaited<ReturnType<typeof trimVideoSegment>> | null = null;
 
   try {
@@ -129,6 +131,7 @@ export async function POST(request: NextRequest) {
       };
     }
 
+    clips = await prepareAudio(data);
     const question = await prisma.$transaction(async (tx) => {
       if (!data.sortOrder) {
         // Serialize automatic numbering for concurrent additions to the same quiz.
@@ -140,8 +143,11 @@ export async function POST(request: NextRequest) {
       if (!ready(q)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
       return q;
     });
+    await clips?.committed();
     return NextResponse.json(question, { status: 201 });
   } catch (error) {
+    await clips?.rolledBack();
+    if (error instanceof AudioClipError) return NextResponse.json({ error: error.message }, { status: 422 });
     if (trimmedVideo) {
       await removePublicUpload(trimmedVideo.outputPublicPath);
     }
