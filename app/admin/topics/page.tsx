@@ -8,11 +8,7 @@ import { getAdminCatalog } from "@/lib/adminCatalog";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-export default async function AdminTopicsPage({
-  searchParams,
-}: {
-  searchParams: { import?: string };
-}) {
+export default async function AdminTopicsPage() {
   if (!(await isAdminAuthenticated())) redirect("/admin");
   await ensureCategories();
   const topics = await getAdminCatalog();
@@ -20,15 +16,14 @@ export default async function AdminTopicsPage({
     <AdminLayout>
       <div className="studio-heading">
         <h1>Квизы</h1>
-        <Link className="btn btn-primary" href="/admin/topics/new">
-          <Plus size={17} />
-          Создать квиз
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <ImportQuiz />
+          <Link className="btn btn-primary" href="/admin/topics/new">
+            <Plus size={17} />
+            Создать квиз
+          </Link>
+        </div>
       </div>
-      <ImportQuiz
-        key={searchParams.import}
-        open={searchParams.import === "1"}
-      />
       <Catalog topics={topics} />
     </AdminLayout>
   );

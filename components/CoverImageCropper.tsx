@@ -1,8 +1,9 @@
 "use client";
 
-import { Minus, Plus, RotateCcw, X } from "lucide-react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
+import { StudioDialog } from "@/components/StudioDialog";
 import { getCroppedImage } from "@/lib/getCroppedImage";
 
 type CoverImageCropperProps = {
@@ -32,16 +33,6 @@ export function CoverImageCropper({ imageSrc, aspect = 16 / 9, outputWidth = 128
       return null;
     });
   }, [imageSrc]);
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onCancel();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onCancel]);
 
   useEffect(() => {
     if (!croppedAreaPixels) return;
@@ -101,88 +92,82 @@ export function CoverImageCropper({ imageSrc, aspect = 16 / 9, outputWidth = 128
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/28 p-4 backdrop-blur-md">
-      <div className="mx-auto my-6 max-w-5xl rounded-[28px] border border-black/[0.06] bg-white/94 p-5 shadow-floating">
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-foreground">Настроить обложку</h2>
-            <p className="mt-1 text-sm text-muted">Перетащите изображение и выберите область, которая будет отображаться на карточке темы.</p>
-          </div>
-          <button type="button" className="btn btn-ghost px-3" aria-label="Закрыть редактор обложки" onClick={onCancel}>
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <div>
-            <div className="cover-cropper relative h-[56vw] max-h-[520px] min-h-[280px] overflow-hidden rounded-3xl bg-black shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]">
-              <Cropper
-                image={imageSrc}
-                crop={crop}
-                zoom={zoom}
-                aspect={aspect}
-                minZoom={1}
-                maxZoom={3}
-                objectFit="cover"
-                showGrid
-                onCropChange={setCrop}
-                onZoomChange={setZoom}
-                onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
-              />
-            </div>
-            <div className="mt-5">
-              <label className="mb-2 block text-sm font-semibold text-muted" htmlFor="cover-zoom">
-                Масштаб
-              </label>
-              <div className="flex items-center gap-3">
-                <button type="button" className="btn btn-ghost px-3" aria-label="Уменьшить масштаб" onClick={() => setZoom((value) => Math.max(1, value - 0.1))}>
-                  <Minus size={18} />
-                </button>
-                <input
-                  id="cover-zoom"
-                  type="range"
-                  min={1}
-                  max={3}
-                  step={0.01}
-                  value={zoom}
-                  onChange={(event) => setZoom(Number(event.target.value))}
-                  className="h-2 min-w-0 flex-1 accent-primary"
-                />
-                <button type="button" className="btn btn-ghost px-3" aria-label="Увеличить масштаб" onClick={() => setZoom((value) => Math.min(3, value + 0.1))}>
-                  <Plus size={18} />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <aside>
-            <div className="text-sm font-semibold text-muted">Так будет выглядеть обложка</div>
-            <div className="mt-3 aspect-video overflow-hidden rounded-3xl border border-black/[0.06] bg-black/[0.04] shadow-soft">
-              {previewUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={previewUrl} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full items-center justify-center text-sm text-muted">Предпросмотр</div>
-              )}
-            </div>
-            <p className="mt-3 text-sm leading-6 text-muted">Итоговый файл сохраняется в формате JPEG 1280x720.</p>
-            {error && <p className="mt-3 text-sm text-danger">{error}</p>}
-          </aside>
-        </div>
-
-        <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
-          <button type="button" className="btn btn-ghost" onClick={onCancel}>
+    <StudioDialog
+      wide
+      busy={processing}
+      title="Настроить обложку"
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" disabled={processing} onClick={onCancel}>
             Отмена
           </button>
-          <button type="button" className="btn btn-ghost" onClick={reset}>
+          <button type="button" className="btn btn-ghost" aria-label="Сбросить" disabled={processing} onClick={reset}>
             <RotateCcw size={18} />
-            Сбросить
+            <span className="hidden sm:inline">Сбросить</span>
           </button>
-          <button type="button" className="btn btn-primary" disabled={processing} onClick={() => void applyCrop()}>
-            {processing ? "Обрабатываю..." : "Применить"}
+          <button type="button" className="btn btn-primary" disabled={processing || !croppedAreaPixels} onClick={() => void applyCrop()}>
+            {processing ? "Обработка…" : "Применить"}
           </button>
+        </>
+      }
+    >
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_26%]">
+        <div className="min-w-0">
+          <div className="cover-cropper relative h-[clamp(180px,40dvh,60vw)] overflow-hidden rounded-xl bg-black md:h-[clamp(220px,calc(92dvh-256px),min(49vw,760px))]">
+            <Cropper
+              image={imageSrc}
+              crop={crop}
+              zoom={zoom}
+              aspect={aspect}
+              minZoom={1}
+              maxZoom={3}
+              objectFit="cover"
+              showGrid
+              onCropChange={setCrop}
+              onZoomChange={setZoom}
+              onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
+              mediaProps={{ onError: () => setError("Не удалось открыть изображение") }}
+            />
+          </div>
+          <div className="mt-4 flex items-center gap-3">
+            <label className="sr-only text-sm font-semibold sm:not-sr-only" htmlFor="cover-zoom">
+              Масштаб
+            </label>
+            <button type="button" className="btn btn-ghost" aria-label="Уменьшить масштаб" disabled={zoom <= 1} onClick={() => setZoom((value) => Math.max(1, value - 0.1))}>
+              <Minus size={18} />
+            </button>
+            <input
+              id="cover-zoom"
+              type="range"
+              min={1}
+              max={3}
+              step={0.01}
+              value={zoom}
+              aria-valuetext={Math.round(zoom * 100) + "%"}
+              onChange={(event) => setZoom(Number(event.target.value))}
+              className="h-6 min-w-0 flex-1 accent-[var(--studio-gold)]"
+            />
+            <button type="button" className="btn btn-ghost" aria-label="Увеличить масштаб" disabled={zoom >= 3} onClick={() => setZoom((value) => Math.min(3, value + 0.1))}>
+              <Plus size={18} />
+            </button>
+            <output htmlFor="cover-zoom" className="w-12 text-right text-sm tabular-nums">{Math.round(zoom * 100)}%</output>
+          </div>
         </div>
+
+        <aside className="min-w-0 text-sm">
+          <h3 className="font-semibold">Предпросмотр обложки</h3>
+          <div className="mt-3 overflow-hidden rounded-xl border border-[var(--studio-line)] bg-black/30" style={{ aspectRatio: aspect }}>
+            {previewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={previewUrl} alt="Обложка после кадрирования" className="h-full w-full object-contain" />
+            ) : null}
+          </div>
+          <p className="mt-3 text-[var(--studio-gold)]">JPEG · {outputWidth} × {outputHeight} px</p>
+          <p className="mt-2 leading-5 text-[var(--studio-muted)]">Перетащите изображение и настройте масштаб. На карточке останется область внутри рамки.</p>
+          {error && <p role="alert" className="mt-3 text-rose-300">{error}</p>}
+        </aside>
       </div>
-    </div>
+    </StudioDialog>
   );
 }

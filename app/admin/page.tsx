@@ -102,13 +102,7 @@ export default async function AdminPage() {
         </Link>
       </div>
       <Catalog topics={topics.slice(0, 5)} recent />
-      <details className="mt-6">
-        <summary className="cursor-pointer">
-          Последние вопросы и поиск по базе ·{" "}
-          {topics.reduce((s, t) => s + t.total, 0)}
-        </summary>
-        <LatestQuestionsTable />
-      </details>
+      <LatestQuestionsTable />
     </AdminLayout>
   );
 }

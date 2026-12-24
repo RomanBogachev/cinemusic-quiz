@@ -1,6 +1,6 @@
 "use client";
 import type { Question, TopicCard, QuizType } from "@prisma/client";
-import { CircleCheck, FileWarning, Plus, Eye } from "lucide-react";
+import { CircleCheck, FileWarning, Plus, Eye, ArrowLeft, ArrowRight, FolderInput } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -38,6 +38,14 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("imported") === "1") {
+      setMessage("Квиз создан как черновик");
+      url.searchParams.delete("imported");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
   const [pending, start] = useTransition();
   const selected = useRef<HTMLAnchorElement>(null);
   const base = "/admin/topics/" + topic.id;
@@ -50,6 +58,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
       (filter === "missing" ? r.missing : filter === "issues" ? !r.ready : true) &&
       [r.answer, r.title, r.number].join(" ").toLowerCase().includes(search.toLowerCase().trim()),
   );
+  const previous = visible.filter((r) => r.number < position).at(-1);
   const next = visible.find((r) => r.number > position) ?? visible.find((r) => r.number < position);
   const url = (id = "", by = filter) =>
     base +
@@ -194,9 +203,13 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
                   <h2>
                     {position}. {current.answer}
                   </h2>
-                  <div className={styles.actions}>
-                    <Link href={"/admin/questions/" + current.id + "/preview"}>Просмотр вопроса</Link>
-                    <Link href={"/admin/questions/" + current.id}>Перенести</Link>
+                  <div className={styles.questionActions}>
+                    <Link className="btn" href={"/admin/questions/" + current.id + "/preview"}>
+                      <Eye size={17} /> Просмотр вопроса
+                    </Link>
+                    <Link className={`btn ${styles.move}`} href={"/admin/questions/" + current.id}>
+                      <FolderInput size={17} /> Перенести
+                    </Link>
                     <DeleteButton
                       key={current.id}
                       endpoint={"/api/questions/" + current.id}
@@ -204,9 +217,14 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
                       iconOnly
                       confirmText={`Удалить вопрос №${position} «${current.answer}» из квиза «${topic.title}» без восстановления? Несохранённые правки будут потеряны. Медиафайл останется в хранилище.${total === 1 && topic.published ? " Квиз будет снят с публикации." : ""}`}
                     />
+                    {previous && (
+                      <Link className="btn" href={url(previous.id)} replace scroll={false} prefetch={false}>
+                        <ArrowLeft size={17} /> Предыдущий
+                      </Link>
+                    )}
                     {next && (
-                      <Link href={url(next.id)} replace scroll={false} prefetch={false}>
-                        {fill ? "Пропустить" : "Следующий"} →
+                      <Link className="btn" href={url(next.id)} replace scroll={false} prefetch={false}>
+                        {fill ? "Пропустить" : "Следующий"} <ArrowRight size={17} />
                       </Link>
                     )}
                   </div>
