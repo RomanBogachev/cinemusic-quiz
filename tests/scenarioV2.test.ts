@@ -1,0 +1,68 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { zodToJsonSchema } from "zod-to-json-schema";
+import { importQuiz } from "../lib/importScenario";
+import { scenario } from "../lib/scenario";
+import { scenarioV2 } from "../lib/scenarioV2";
+import legacy from "../public/templates/example.json";
+import template from "../public/templates/quiz-import.v2.0.template.json";
+import photo from "../public/templates/quiz-import.v2.0.example-photo.json";
+import music from "../public/templates/quiz-import.v2.0.example-music.json";
+import video from "../public/templates/quiz-import.v2.0.example-video.json";
+import schema from "../public/templates/quiz-import.v2.0.schema.json";
+
+test("v2 published schema, template and all three examples match the import contract", () => {
+  assert.deepEqual(zodToJsonSchema(scenarioV2, { $refStrategy: "none" }), schema);
+  for (const [file, type] of [[template, "image"], [photo, "image"], [music, "audio"], [video, "video"]] as const) {
+    const data = scenarioV2.parse(file);
+    const quiz = importQuiz(data);
+    assert.equal(quiz.questions.length, file.quiz.questions.length);
+    quiz.questions.forEach((question, i) => {
+      assert.equal(question.type, type);
+      assert.equal(question.question, undefined);
+      assert.equal(question.answer.correct, data.quiz.questions[i].answer);
+      assert.equal(question.notes, data.quiz.questions[i].notes ?? "");
+    });
+  }
+});
+
+test("v2 sorts nonconsecutive numbers, trims answers and preserves free-form notes", () => {
+  const notes = "  первая строка\nвторая строка  ";
+  const questions = [{ order: 20, answer: "  Тест  ", notes }, { order: 2, answer: "Второй" }];
+  const quiz = importQuiz(scenarioV2.parse({ ...music, quiz: { ...music.quiz, questions } }));
+  assert.deepEqual(quiz.questions.map((q) => q.order), [2, 20]);
+  assert.equal(quiz.questions[1].notes, notes);
+  assert.equal(quiz.questions[1].answer.correct, "Тест");
+});
+
+test("v2 rejects invalid versions, duplicate orders, legacy fields, media and publication data", () => {
+  const q = photo.quiz.questions[0];
+  const changes = [
+    { type: "text" }, { question: "Текст" }, { mediaFilePath: "/uploads/image.jpg" },
+    { answer: { correct: "test" } }, { answer: " " }, { notes: 1 }, { id: "x" },
+    { order: 0 }, { order: -1 }, { order: 1.5 }, { order: 2147483648 }, { order: "12" },
+  ];
+  for (const data of [
+    { ...photo, schemaVersion: "1.0" }, { ...photo, id: "x" },
+    ...[{ category: "audio" }, { title: " " }, { description: "" }, { externalId: "x" }, { published: true },
+      { questions: [] }, { questions: [{ order: 1 }] }, { questions: [q, { ...q, answer: "Other" }] },
+      ...changes.map((change) => ({ questions: [{ ...q, ...change }] })),
+    ].map((change) => ({ ...photo, quiz: { ...photo.quiz, ...change } })),
+  ]) assert.equal(scenarioV2.safeParse(data).success, false);
+});
+
+test("v1 preserves original metadata, prompts, text questions and external ID alongside combined notes", () => {
+  const quiz = importQuiz(scenario.parse(legacy));
+  assert.equal(quiz.externalId, legacy.quiz.externalId);
+  const [image, text] = quiz.questions;
+  assert.equal(image.question, legacy.quiz.questions[0].question);
+  assert.equal(image.answer.correct, legacy.quiz.questions[0].answer.correct);
+  assert.deepEqual("source" in image && image.source, legacy.quiz.questions[0].source);
+  assert.match(image.notes, /Blue/);
+  assert.match(image.notes, /2024/);
+  assert.match(image.notes, /без надписей/);
+  assert.match(image.notes, /собственная фотография/);
+  assert.equal(text.type, "text");
+  assert.equal(text.question, legacy.quiz.questions[1].question);
+  assert.equal(scenario.safeParse({ ...legacy, quiz: { ...legacy.quiz, category: "music" } }).success, false);
+});
