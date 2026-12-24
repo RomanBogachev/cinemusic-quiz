@@ -5,7 +5,7 @@ import { AdminLayout } from "@/components/AdminLayout";
 import { SegmentPlayer } from "@/components/SegmentPlayer";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { problem } from "@/lib/ready";
+import { problem, sourceAvailable } from "@/lib/ready";
 
 export default async function QuizPreview({
   params,
@@ -47,7 +47,7 @@ export default async function QuizPreview({
         </Link>
       </header>
       <section key={q?.id} className="panel studio-preview space-y-4 p-5 text-center">
-        {q?.title && <h2 className="text-xl">{q.title}</h2>}
+        {q?.mediaType === "text" && q.title && <h2 className="text-xl">{q.title}</h2>}
         {error ? (
           <p role="status">{error}</p>
         ) : (
@@ -64,6 +64,12 @@ export default async function QuizPreview({
           ) : (
             <SegmentPlayer src={q.mediaFilePath!} start={q.videoStart ?? 0} end={q.videoEnd ?? 0} />
           ))
+        )}
+        {q?.mediaType === "audio" && q.mediaFilePath && sourceAvailable(q.mediaFilePath) && (
+          <details>
+            <summary className="cursor-pointer text-muted">Исходный трек</summary>
+            <audio src={editorSource(q.mediaFilePath)} controls preload="none" className="mx-auto mt-3 w-full max-w-xl" />
+          </details>
         )}
         {q && (
           <details>

@@ -1,3 +1,4 @@
+import { QuizStatus } from "./_components/QuizStatus";
 import { AdminLayout } from "@/components/AdminLayout";
 import { AdminLoginForm } from "@/app/admin/_components/AdminLoginForm";
 import { LatestQuestionsTable } from "@/app/admin/_components/LatestQuestionsTable";
@@ -20,7 +21,7 @@ export default async function AdminPage() {
     );
   }
   await ensureCategories();
-  const topics = await getAdminCatalog();
+  const [topics, totalQuestions] = await Promise.all([getAdminCatalog(), prisma.question.count()]);
   const drafts = topics.filter((t) => !t.published);
   const current =
     drafts.find((t) => t.missing) ?? drafts.find((t) => !t.valid) ?? drafts[0];
@@ -32,6 +33,7 @@ export default async function AdminPage() {
       filter: "live",
     },
     { label: "Черновиков", value: drafts.length, filter: "draft" },
+    { label: "Всего вопросов", value: totalQuestions, filter: "questions" },
     {
       label: "Вопросов без медиа",
       value: topics.reduce((s, t) => s + t.missing, 0),
@@ -58,7 +60,7 @@ export default async function AdminPage() {
           <Link
             className="panel"
             key={m.filter}
-            href={"/admin/topics?filter=" + m.filter}
+            href={m.filter === "questions" ? "#latest-questions" : "/admin/topics?filter=" + m.filter}
           >
             <strong>{m.value}</strong>
             {m.label}
@@ -76,7 +78,10 @@ export default async function AdminPage() {
             <span className="studio-caption">
               Продолжить работу · {getCategoryDisplayName(current.category)}
             </span>
-            <h2>{current.title}</h2>
+            <div className="mt-1 mb-3 flex flex-wrap items-center gap-2">
+              <h2>{current.title}</h2>
+              <QuizStatus {...current} />
+            </div>
             <div className="flex gap-3 items-center text-sm mb-4">
               <progress value={current.complete} max={current.total || 1} />
               {current.complete} / {current.total} готово

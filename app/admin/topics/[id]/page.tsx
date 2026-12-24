@@ -1,3 +1,5 @@
+import { isQuizType } from "@/lib/categories";
+import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { ready } from "@/lib/ready";
 import { notFound, redirect } from "next/navigation";
 import { AdminLayout } from "@/components/AdminLayout";
@@ -28,6 +30,7 @@ export default async function EditTopicPage({
   ]);
   if (!result) notFound();
   const { questions, ...topic } = result;
+  const expectedType = getMediaTypeFromQuizType(topic.quizType.type);
   const rows = questions.map((q, i) => ({
     id: q.id,
     number: i + 1,
@@ -35,8 +38,11 @@ export default async function EditTopicPage({
     title: q.title,
     type: q.mediaType,
     missing: q.mediaType !== "text" && !q.mediaFilePath && !ready(q),
-    ready: ready(q),
+    ready: (q.mediaType === "text" || q.mediaType === expectedType) && ready(q),
   }));
+  const valid = !!topic.title.trim() && isQuizType(topic.quizType.type) && rows.length > 0 &&
+    rows.every((row, i) => row.ready && questions[i].sortOrder > 0 &&
+      (i === 0 || questions[i].sortOrder !== questions[i - 1].sortOrder));
   const main = searchParams.tab === "main";
   const fill = searchParams.mode === "fill";
   const filter = searchParams.filter ?? (fill ? "missing" : "all");
@@ -52,6 +58,7 @@ export default async function EditTopicPage({
         rows={rows}
         current={current}
         answers={answers}
+        valid={valid}
         main={main}
         fill={fill}
         filter={filter}

@@ -2,6 +2,7 @@
 
 import { Eye, FileQuestion, ImageIcon, Music, Pencil, Trash2, Video } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCategoryBadgeClassName, getCategoryDisplayName } from "@/lib/categories";
 
@@ -55,6 +56,7 @@ function MediaPlaceholder({ mediaType }: { mediaType: string }) {
 }
 
 export function QuestionsTable({ title = "Последние добавленные вопросы", description, limit = 10, showHeader = true, topicId, refreshKey = 0 }: QuestionsTableProps) {
+  const router = useRouter();
   const [data, setData] = useState<QuestionsResponse | null>(null);
   const [page, setPage] = useState(1);
   const [fetching, setLoading] = useState(true);
@@ -104,6 +106,7 @@ export function QuestionsTable({ title = "Последние добавленн�
     try {
       const response = await fetch(`/api/questions/${id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Не удалось удалить вопрос");
+      router.refresh();
       const remainingItems = (data?.items.length ?? 0) - 1;
       if (remainingItems <= 0 && page > 1) {
         setPage((value) => value - 1);
@@ -207,7 +210,7 @@ export function QuestionsTable({ title = "Последние добавленн�
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-1.5">
-                      <Link href={`/admin/questions/${question.id}/preview`} title="Просмотр" aria-label="Просмотр" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-primary transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15">
+                      <Link href={`/admin/topics/${question.topicCard.id}/preview?q=${question.id}`} title="Предпросмотр" aria-label="Предпросмотр" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-primary transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15">
                         <Eye size={18} />
                       </Link>
                       <Link href={`/admin/questions/${question.id}`} title="Редактировать" aria-label="Редактировать" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-warning transition hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-warning/15">
@@ -250,5 +253,5 @@ export function QuestionsTable({ title = "Последние добавленн�
 }
 
 export function LatestQuestionsTable() {
-  return <QuestionsTable title="Последние добавленные вопросы" />;
+  return <div id="latest-questions" className="scroll-mt-20"><QuestionsTable title="Последние добавленные вопросы" /></div>;
 }

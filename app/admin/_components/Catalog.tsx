@@ -2,10 +2,11 @@
 
 import { useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Download, Pencil, Search } from "lucide-react";
+import { ArrowRight, Pencil, Search } from "lucide-react";
 import Link from "next/link";
 import { CATEGORY_META, getCategoryDisplayName } from "@/lib/categories";
 import type { CatalogItem } from "@/lib/adminCatalog";
+import { QuizStatus } from "./QuizStatus";
 import { DeleteButton } from "./DeleteButton";
 
 const filters = [
@@ -36,16 +37,6 @@ function matches(t: CatalogItem, filter: string) {
     default:
       return true;
   }
-}
-function status(t: CatalogItem) {
-  if (t.published) return t.valid ? "Опубликован" : "Опубликован · проверить";
-  return t.valid
-    ? "Готов к публикации"
-    : t.complete === t.total && t.total
-      ? "Проверить квиз"
-      : t.complete
-        ? "В процессе"
-        : "Черновик";
 }
 const progress = (t: CatalogItem) => (t.total ? t.complete / t.total : 0);
 const date = new Intl.DateTimeFormat("ru-RU", {
@@ -222,9 +213,7 @@ export function Catalog({
                       )}
                     </td>
                     <td>
-                      <span className="studio-state" data-valid={t.valid}>
-                        {status(t)}
-                      </span>
+                      <QuizStatus {...t} />
                     </td>
                     <td className="text-muted">{date.format(t.changed)}</td>
                     <td>
@@ -241,23 +230,11 @@ export function Catalog({
                           )}
                         </Link>
                         {!recent && (
-                          <>
-                            {!!t.total && (
-                              <a
-                                href={"/api/admin/scenarios/" + t.id}
-                                download
-                                title="Экспорт сценария"
-                                aria-label={"Экспорт " + t.title}
-                              >
-                                <Download size={17} />
-                              </a>
-                            )}
-                            <DeleteButton
-                              iconOnly
-                              endpoint={"/api/topics/" + t.id}
-                              confirmText={`Удалить квиз «${t.title}» без восстановления? Вместе с ним будут удалены вопросы (${t.total}).`}
-                            />
-                          </>
+                          <DeleteButton
+                            iconOnly
+                            endpoint={"/api/topics/" + t.id}
+                            confirmText={`Удалить квиз «${t.title}» без восстановления? Вместе с ним будут удалены вопросы (${t.total}).`}
+                          />
                         )}
                       </div>
                     </td>

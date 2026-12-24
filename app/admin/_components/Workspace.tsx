@@ -1,6 +1,6 @@
 "use client";
 import type { Question, TopicCard, QuizType } from "@prisma/client";
-import { CircleCheck, FileWarning, Plus, Eye, ArrowLeft, ArrowRight, FolderInput } from "lucide-react";
+import { CircleCheck, FileWarning, Plus, Eye, FolderInput } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -11,6 +11,7 @@ import type { ExistingAnswerCandidate } from "@/lib/adminAnswerCandidates";
 import { TopicForm } from "./TopicForm";
 import { QuestionForm } from "./QuestionForm";
 import { DeleteButton } from "./DeleteButton";
+import { QuizStatus } from "./QuizStatus";
 import { Publication } from "./Publication";
 import styles from "./Workspace.module.css";
 
@@ -29,12 +30,13 @@ type Props = {
   rows: Row[];
   current?: Question;
   answers: ExistingAnswerCandidate[];
+  valid: boolean;
   main: boolean;
   fill: boolean;
   filter: string;
 };
 
-export function Workspace({ topic, quizTypes, rows, current, answers, main, fill, filter }: Props) {
+export function Workspace({ topic, quizTypes, rows, current, answers, valid, main, fill, filter }: Props) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
@@ -60,7 +62,6 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
       (filter === "missing" ? r.missing : filter === "issues" ? !r.ready : true) &&
       [r.answer, r.title, r.number].join(" ").toLowerCase().includes(search.toLowerCase().trim()),
   );
-  const previous = visible.filter((r) => r.number < position).at(-1);
   const next = visible.find((r) => r.number > position) ?? visible.find((r) => r.number < position);
   const url = (id = "", by = filter) =>
     base +
@@ -103,15 +104,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
         </div>
       </header>
       <div className={styles.heading}>
-        <span>
-          {topic.published
-            ? "Опубликован"
-            : count === total && total
-              ? "Вопросы заполнены"
-              : count
-                ? "В процессе наполнения"
-                : "Черновик"}
-        </span>
+        <QuizStatus published={topic.published} valid={valid} complete={count} total={total} />
         <span>
           Готово {count} из {total}
         </span>
@@ -206,9 +199,6 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
                     {position}. {current.answer}
                   </h2>
                   <div className={styles.questionActions}>
-                    <Link className="btn" href={"/admin/questions/" + current.id + "/preview"}>
-                      <Eye size={17} /> Просмотр вопроса
-                    </Link>
                     <Link className={`btn ${styles.move}`} href={"/admin/questions/" + current.id}>
                       <FolderInput size={17} /> Перенести
                     </Link>
@@ -219,16 +209,6 @@ export function Workspace({ topic, quizTypes, rows, current, answers, main, fill
                       iconOnly
                       confirmText={`Удалить вопрос №${position} «${current.answer}» из квиза «${topic.title}» без восстановления? Несохранённые правки будут потеряны. Медиафайл останется в хранилище.${total === 1 && topic.published ? " Квиз будет снят с публикации." : ""}`}
                     />
-                    {previous && (
-                      <Link className="btn" href={url(previous.id)} replace scroll={false} prefetch={false}>
-                        <ArrowLeft size={17} /> Предыдущий
-                      </Link>
-                    )}
-                    {next && (
-                      <Link className="btn" href={url(next.id)} replace scroll={false} prefetch={false}>
-                        {fill ? "Пропустить" : "Следующий"} <ArrowRight size={17} />
-                      </Link>
-                    )}
                   </div>
                 </div>
                 {topic.published && <p>Если сохранить неготовый вопрос, квиз снимется с публикации.</p>}

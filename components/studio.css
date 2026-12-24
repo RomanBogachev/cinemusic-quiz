@@ -265,7 +265,7 @@
 .studio-metrics {
   display: grid;
   gap: 14px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   margin-bottom: 20px;
 }
 .studio-metrics a {
@@ -308,7 +308,7 @@
 .studio-resume h2 {
   font-weight: 630;
   font-size: 23px;
-  margin: 6px 0 12px;
+  margin: 0;
 }
 .studio-resume progress,
 .studio-table progress {
@@ -404,11 +404,28 @@
   color: var(--studio-gold);
 }
 .studio-state {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 9px;
+  border-radius: 6px;
   font-size: 13px;
-  color: var(--studio-gold);
+  line-height: 1.3;
+  font-weight: 550;
+  text-wrap: balance;
+  color: #b3bac8;
+  background: #292e38;
 }
-.studio-state[data-valid="true"] {
-  color: #98d7b6;
+.studio-state[data-state="working"] {
+  color: #e4c17e;
+  background: #3c3221;
+}
+.studio-state[data-state="ready"] {
+  color: #91bce5;
+  background: #203343;
+}
+.studio-state[data-state="live"] {
+  color: #8dcea6;
+  background: #20382d;
 }
 
 @media (max-width: 1190px) {
@@ -478,6 +495,7 @@
     min-width: 0;
   }
   .studio-table td:nth-child(3) {
+    max-width: 44vw;
     text-align: right;
   }
   .studio-table td:last-child :is(a, button) {
@@ -487,6 +505,9 @@
   .studio-metrics {
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+  }
+  .studio-metrics a:last-child {
+    grid-column: 1 / -1;
   }
   .studio-metrics a {
     padding: 12px;

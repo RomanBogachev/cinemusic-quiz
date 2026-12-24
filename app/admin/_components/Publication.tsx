@@ -2,7 +2,7 @@
 import type { Readiness } from "@/lib/readiness";
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Download, ListChecks } from "lucide-react";
+import { ListChecks } from "lucide-react";
 export function Publication({ id, published }: { id: string; published: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [report, setReport] = useState<Readiness>();
@@ -52,9 +52,6 @@ export function Publication({ id, published }: { id: string; published: boolean 
   }
   return (
     <>
-      <a className="btn btn-ghost" href={api} download title="Экспорт сценария" aria-label="Экспорт сценария">
-        <Download size={17} />
-      </a>
       <button type="button" className="btn btn-primary" onClick={() => check()}>
         <ListChecks size={17} />
         {published ? "Публикация" : "Проверить"}
@@ -104,7 +101,7 @@ export function Publication({ id, published }: { id: string; published: boolean 
             {!!report.order.length && (
               <details>
                 <summary>Исправить повторяющиеся или нулевые номера</summary>
-                <p>Порядок останется прежним. Изменения затронут и экспорт.</p>
+                <p>Порядок останется прежним.</p>
                 <div className="max-h-36 overflow-auto">
                   {report.order.map((r) => (
                     <p key={r.id}>
