@@ -1,3 +1,4 @@
+import { contentNotes } from "@/lib/contentNotes";
 import { requireAdmin } from "@/lib/auth";
 import { scenario, editorial } from "@/lib/scenario";
 import { prisma } from "@/lib/prisma";
@@ -43,7 +44,14 @@ export async function GET(_: Request, { params: { id } }: Context) {
     where: { id },
     include: { quizType: true, questions: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }] } },
   });
-  if (t.questions.some((q) => !editorial.safeParse(q.metadata ?? {}).success))
+  // The legacy exporter represents new free-form notes in the v1 adminNotes field.
+  const questions = t.questions.map((q) => {
+    const value = q.metadata;
+    if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.notes !== "string") return q;
+    const { notes, ...legacy } = value;
+    return { ...q, metadata: notes === contentNotes(legacy) ? legacy : { ...legacy, adminNotes: notes.trim() || undefined } };
+  });
+  if (questions.some((q) => !editorial.safeParse(q.metadata ?? {}).success))
     return Response.json({ error: "Проверьте данные брифа" }, { status: 422 });
   const numbered = t.questions.every((q, i, a) => q.sortOrder > 0 && (!i || a[i - 1].sortOrder !== q.sortOrder));
   const result = scenario.safeParse({
@@ -53,7 +61,7 @@ export async function GET(_: Request, { params: { id } }: Context) {
       title: t.title,
       description: t.description,
       externalId: t.externalId ?? undefined,
-      questions: t.questions.map((q, i) => ({
+      questions: questions.map((q, i) => ({
         ...editorial.parse(q.metadata ?? {}),
         order: numbered ? q.sortOrder : i + 1,
         type: q.mediaType,

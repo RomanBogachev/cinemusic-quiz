@@ -4,16 +4,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { Download, FileJson, FileUp, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
 import { StudioDialog } from "@/components/StudioDialog";
-import type { Scenario } from "@/lib/scenario";
+import type { importQuiz } from "@/lib/importScenario";
 import { getCategoryDisplayName } from "@/lib/categories";
-import { MEDIA_TYPE_LABELS } from "@/lib/mediaTypes";
+
 
 type Issue = { field: string; number: number | null; message: string };
-type Preview = { quiz: Scenario["quiz"]; duplicate: boolean };
+type Preview = { quiz: ReturnType<typeof importQuiz>; duplicate: boolean };
 const downloads = [
-  ["minimal", "Скачать шаблон"],
-  ["example", "Скачать пример"],
-  ["quiz-import.v1.0.schema", "Скачать JSON Schema"],
+  ["quiz-import.v2.0.template", "Скачать шаблон"],
+  ["quiz-import.v2.0.example-photo", "Скачать пример"],
+  ["quiz-import.v2.0.schema", "Скачать JSON Schema"],
 ];
 
 export function ImportQuiz() {
@@ -179,7 +179,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                 <p className="text-muted">или выберите файл на компьютере</p>
               </div>
               <button type="button" className="btn" onClick={() => input.current?.click()}>Выбрать файл</button>
-              <p className="text-sm text-muted">Версия схемы 1.0 · до 4 МиБ</p>
+              <p className="text-sm text-muted">JSON 2.0 и 1.0 · до 4 МиБ</p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               {downloads.map(([file, label]) => (
@@ -220,7 +220,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function QuizPreview({ quiz }: { quiz: Scenario["quiz"] }) {
+function QuizPreview({ quiz }: { quiz: ReturnType<typeof importQuiz> }) {
   const counts = new Map<string, number>();
   const key = (value: string) => value.trim().toLowerCase();
   quiz.questions.forEach((q) => {
@@ -239,20 +239,20 @@ function QuizPreview({ quiz }: { quiz: Scenario["quiz"] }) {
         <thead>
           <tr>
             <th className="py-2 pr-2">№</th>
-            <th className="pr-2">Тип</th>
-            <th>Вопрос и ответ</th>
+            <th className="w-2/5 pr-2">Правильный ответ</th>
+            <th>Заметки</th>
           </tr>
         </thead>
         <tbody>
           {quiz.questions.map((q) => (
-            <tr key={q.order} className="border-t border-white/10">
-              <td className="pr-2">{q.order}</td>
-              <td className="whitespace-nowrap pr-2 text-muted">{MEDIA_TYPE_LABELS[q.type]}</td>
-              <td className="py-2">
-                {q.question && <p className="text-muted">{q.question}</p>}
+            <tr key={q.order} className="border-t border-white/10 align-top">
+              <td className="py-2 pr-2">{q.order}</td>
+              <td className="py-2 pr-2">
+                {q.type === "text" && <p className="text-muted">Текст · {q.question}</p>}
                 {q.answer.correct}
                 {(counts.get(key(q.answer.correct)) ?? 0) > 1 && <span className="text-warning"> · Повтор ответа</span>}
               </td>
+              <td className="whitespace-pre-wrap py-2 text-muted">{q.notes || "—"}</td>
             </tr>
           ))}
         </tbody>

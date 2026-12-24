@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "2.0",
+  "quiz": {
+    "title": "Название квиза",
+    "description": "Краткое описание темы",
+    "category": "photo",
+    "questions": [
+      { "order": 1, "answer": "Правильный ответ", "notes": "Заметки для редактора" }
+    ]
+  }
+}

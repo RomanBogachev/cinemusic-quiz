@@ -1,5 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { scenario } from "@/lib/scenario";
+import { scenarioV2 } from "@/lib/scenarioV2";
+import { importQuiz } from "@/lib/importScenario";
 import { prisma } from "@/lib/prisma";
 export async function POST(request: Request) {
   const error = await requireAdmin();
@@ -24,7 +26,13 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Некорректный JSON" }, { status: 400 });
   }
-  const parsed = scenario.safeParse(body);
+  if (body?.schemaVersion !== "1.0" && body?.schemaVersion !== "2.0") {
+    return Response.json({
+      error: "Неизвестная версия сценария",
+      issues: [{ field: "schemaVersion", number: null, message: 'Укажите строку "2.0" или "1.0"' }],
+    }, { status: 400 });
+  }
+  const parsed = (body.schemaVersion === "1.0" ? scenario : scenarioV2).safeParse(body);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((first) => {
       const index = first.path[2];
@@ -32,7 +40,9 @@ export async function POST(request: Request) {
       const issue = first.code === "invalid_union" ? first.unionErrors[text ? 1 : 0].issues[0] : first;
       const field = issue.path.join(".");
       const message =
-        issue.code === "custom"
+        issue.code === "invalid_literal" && issue.path.at(-1) === "type"
+          ? "Тип медиавопроса не соответствует категории квиза"
+          : issue.code === "custom"
           ? issue.message
           : issue.code === "unrecognized_keys"
             ? "Лишние поля: " + issue.keys.join(", ")
@@ -42,11 +52,11 @@ export async function POST(request: Request) {
       return { field, number: typeof index === "number" ? index + 1 : null, message };
     });
     return Response.json(
-      { error: body?.schemaVersion !== "1.0" ? "Требуется версия 1.0" : "Исправьте ошибки в сценарии", issues },
+      { error: "Исправьте ошибки в сценарии", issues },
       { status: 400 },
     );
   }
-  const { quiz } = parsed.data;
+  const quiz = importQuiz(parsed.data);
   const action = new URL(request.url).searchParams.get("action");
   return prisma.$transaction(async (tx) => {
     // Serialize the duplicate check with creation, leaving explicit copies possible.
