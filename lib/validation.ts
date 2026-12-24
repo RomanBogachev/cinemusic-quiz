@@ -16,7 +16,7 @@ const questionBaseSchema = z.object({
   answer: z.string().trim().min(1, "Ответ обязателен"),
   mediaType: mediaTypeSchema,
   mediaFilePath: z.string().trim().min(1).nullable(),
-  metadata: editorial.optional(),
+  metadata: editorial.extend({ notes: z.string().optional() }).optional(),
   audioStart: z.coerce.number().min(0).optional().nullable(),
   audioEnd: z.coerce.number().min(0).optional().nullable(),
   audioOnePath: z.string().trim().optional().nullable(),

@@ -58,7 +58,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     (!body.mediaType || body.mediaType === existingQuestion.mediaType);
 
   const parsed = questionUpdateSchema.safeParse({
-    title: existingQuestion.title,
+    ...(existingQuestion.mediaType === "text" && { title: existingQuestion.title }),
     ...body,
     mediaType:
       existingQuestion.mediaType === "text"
@@ -86,7 +86,12 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   try {
     if (nextMediaType === "text") {
       data.mediaFilePath = null;
-      if (data.metadata) delete data.metadata.media;
+    }
+    if (data.metadata && existingQuestion.metadata !== null) {
+      const previous = existingQuestion.metadata;
+      if (typeof previous !== "object" || Array.isArray(previous))
+        return NextResponse.json({ error: "Неизвестный формат метаданных. Исходные данные сохранены." }, { status: 422 });
+      data.metadata = { ...previous, ...data.metadata };
     }
     if (shouldTrimVideo && nextMediaFilePath) {
       trimmedVideo = await trimVideoSegment({

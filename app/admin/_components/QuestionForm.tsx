@@ -1,7 +1,7 @@
 "use client";
 
 import { useEditGuard } from "./useEditGuard";
-import { Brief, readBrief } from "./Brief";
+import { contentNotes } from "@/lib/contentNotes";
 import type { Question } from "@prisma/client";
 import { LoaderCircle, Save } from "lucide-react";
 import Link from "next/link";
@@ -61,7 +61,7 @@ export function QuestionForm({
   const { mark, changed } = useEditGuard();
   const version = question?.updatedAt.toISOString();
   const submitting = useRef(false);
-  const fill = workspace === "fill" && question?.mediaType !== "text";
+  const notesId = useId();
   const answerInputId = useId();
   const [topicCardId, setTopicCardId] = useState(
     lockedTopicId ?? question?.topicCardId ?? initialTopicId ?? topics[0]?.id ?? "",
@@ -198,8 +198,8 @@ export function QuestionForm({
         body: JSON.stringify({
           expectedUpdatedAt: version,
           topicCardId,
-          title: new FormData(event.currentTarget).get("prompt") || null,
-          metadata: fill ? undefined : readBrief(event.currentTarget, mediaType === "text"),
+          title: mediaType === "text" ? new FormData(event.currentTarget).get("prompt") : undefined,
+          metadata: { notes: new FormData(event.currentTarget).get("notes") },
           answer,
           mediaType,
           mediaFilePath: mediaFilePath || null,
@@ -250,19 +250,12 @@ export function QuestionForm({
       className="w-full min-w-0 overflow-hidden rounded-[30px] border border-white/70 bg-white/[0.90] p-4 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.82)] backdrop-blur md:p-6"
     >
       <fieldset disabled={loading || pending} className="min-w-0">
-        {fill && <Brief compact value={question?.metadata} text={false} />}
         <div
           className={
             workspace ? "grid min-w-0 gap-3" : "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]"
           }
         >
-          <div
-            className={
-              fill
-                ? "hidden"
-                : "grid min-w-0 content-start gap-4 rounded-[24px] border border-black/[0.06] bg-slate-50/90 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] md:p-5"
-            }
-          >
+          <div className="grid min-w-0 content-start gap-3">
             {!workspace && (
               <div className="grid gap-4 lg:grid-cols-2">
                 {lockedTopicId && selectedTopic ? (
@@ -327,29 +320,12 @@ export function QuestionForm({
               </div>
             )}
             <div className="relative">
-              {!question && (
-                <label className="block">
-                  <input
-                    type="checkbox"
-                    checked={mediaType === "text"}
-                    onChange={(e) => {
-                      setMediaType(e.target.checked ? "text" : expectedMediaType);
-                      setMediaFilePath("");
-                      setLocalPreviewSrc(null);
-                    }}
-                  />{" "}
-                  Текстовый вопрос
+              {mediaType === "text" && (
+                <label className="mb-3 block text-sm">
+                  Формулировка
+                  <input className="input mt-1" name="prompt" defaultValue={question?.title ?? ""} required />
                 </label>
               )}
-              <label>
-                Формулировка
-                <input
-                  className="input mb-3"
-                  name="prompt"
-                  defaultValue={question?.title ?? ""}
-                  required={mediaType === "text"}
-                />
-              </label>
               <label htmlFor={answerInputId} className="mb-1.5 block text-xs font-semibold text-muted">
                 Правильный ответ
               </label>
@@ -396,6 +372,18 @@ export function QuestionForm({
                   </div>
                 </div>
               )}
+            </div>
+            <div>
+              <label htmlFor={notesId} className="mb-1.5 block text-xs font-semibold text-muted">Заметки</label>
+              <textarea
+                id={notesId}
+                name="notes"
+                rows={3}
+                className="input min-h-20 resize-y text-sm"
+                aria-describedby={notesId + "-hint"}
+                defaultValue={contentNotes(question?.metadata)}
+              />
+              <p id={notesId + "-hint"} className="mt-1 text-xs text-muted">Служебная информация. Не отображается игрокам</p>
             </div>
           </div>
 
@@ -463,7 +451,6 @@ export function QuestionForm({
           )}
         </div>
 
-        {!fill && <Brief value={question?.metadata} text={mediaType === "text"} />}
         {mediaType === "audio" && audioEditorSrc && (
           <div data-timeline className="mt-6 min-w-0">
             <AudioWaveformEditor
