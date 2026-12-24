@@ -58,9 +58,9 @@ export default async function QuestionPreviewPage({ params }: { params: { id: st
       <CinemaBackground />
       <div className="mb-5 flex flex-col justify-between gap-3 md:flex-row md:items-end">
         <div>
-          <Link href="/admin/questions" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-primary transition hover:text-primary/75">
+          <Link href={`/admin/topics/${question.topicCardId}?tab=questions&q=${question.id}`} className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-primary transition hover:text-primary/75">
             <ArrowLeft size={16} />
-            К вопросам
+            К вопросам квиза
           </Link>
           <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-foreground">Просмотр вопроса</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -77,14 +77,14 @@ export default async function QuestionPreviewPage({ params }: { params: { id: st
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        {question.mediaFilePath?<MediaPreview mediaType={question.mediaType} mediaFilePath={question.mediaFilePath} />:<p>{question.title||"Ожидает загрузки"}</p>}
+        {question.mediaFilePath?<MediaPreview mediaType={question.mediaType} mediaFilePath={question.mediaFilePath} />:<p>{question.mediaType==="text"?question.title:"Ожидает загрузки"}</p>}
 
         <aside className="apple-card h-fit space-y-4 p-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Ответ</p>
             <p className="mt-1 text-2xl font-bold tracking-[-0.03em] text-foreground">{question.answer || "Без названия"}</p>
           </div>
-          {question.title && (
+          {question.title && question.mediaType!=="text" && (
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Заголовок</p>
               <p className="mt-1 text-sm text-foreground">{question.title}</p>

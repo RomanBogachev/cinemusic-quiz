@@ -37,25 +37,28 @@ export async function GET(request: NextRequest) {
       const questions = await prisma.question.findMany({
         where,
         include: { topicCard: { include: { quizType: true } } },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       });
       const searchWords = searchQuery.split(" ").filter((word) => word.length >= 2);
       const filteredItems = questions.filter((question) => {
         const categoryName = getCategoryDisplayName(question.topicCard.quizType.type);
         const searchableValue = normalizeSearchValue(
-          [question.answer, question.topicCard.title, categoryName, question.topicCard.quizType.name]
+          [question.title, question.answer, question.topicCard.title, categoryName, question.topicCard.quizType.name]
             .filter(Boolean)
             .join(" "),
         );
-        return searchableValue.includes(searchQuery) || searchWords.every((word) => searchableValue.includes(word));
+        return (
+          searchableValue.includes(searchQuery) ||
+          (searchWords.length > 0 && searchWords.every((word) => searchableValue.includes(word)))
+        );
       });
 
       return NextResponse.json({
-        items: filteredItems.slice(0, limit),
-        page: 1,
+        items: filteredItems.slice((page - 1) * limit, page * limit),
+        page,
         limit,
         total: filteredItems.length,
-        totalPages: 1,
+        totalPages: Math.max(1, Math.ceil(filteredItems.length / limit)),
       });
     }
 
@@ -63,7 +66,7 @@ export async function GET(request: NextRequest) {
       prisma.question.findMany({
         where,
         include: { topicCard: { include: { quizType: true } } },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * limit,
         take: limit,
       }),

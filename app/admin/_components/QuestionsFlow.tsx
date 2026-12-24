@@ -3,6 +3,7 @@
 import { ImageIcon, Music, Plus, Video } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import { confirmDiscard } from "./useEditGuard";
 import { QuestionForm } from "@/app/admin/_components/QuestionForm";
 import { QuestionsTable } from "@/app/admin/_components/LatestQuestionsTable";
 import type { ExistingAnswerCandidate } from "@/lib/adminAnswerCandidates";
@@ -68,6 +69,8 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
   }
 
   function selectCategory(type: string) {
+    if (type === selectedCategoryType) return scrollToStep(topicStepRef);
+    if (questionStepRef.current?.querySelector('form[data-dirty="true"]') && !confirmDiscard()) return;
     setSelectedCategoryType(type);
     setSelectedTopicId("");
     setSuccessMessage(null);
@@ -76,6 +79,8 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
   }
 
   function selectTopic(topicId: string) {
+    if (topicId === selectedTopicId) return scrollToStep(questionStepRef);
+    if (questionStepRef.current?.querySelector('form[data-dirty="true"]') && !confirmDiscard()) return;
     setSelectedTopicId(topicId);
     setSuccessMessage(null);
     setFormVersion((value) => value + 1);
@@ -120,21 +125,21 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
           <div className="flex flex-col justify-between gap-2 md:flex-row md:items-end">
             <div>
               <div className="mb-1 inline-flex rounded-full border border-black/[0.06] bg-black/[0.04] px-2.5 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-muted">Шаг 2</div>
-              <h2 className="text-xl font-extrabold tracking-[-0.03em] text-foreground">Выберите тему</h2>
-              <p className="mt-1 text-sm text-muted">Показаны только темы категории «{getCategoryDisplayName(selectedCategory.type)}».</p>
+              <h2 className="text-xl font-extrabold tracking-[-0.03em] text-foreground">Выберите квиз</h2>
+              <p className="mt-1 text-sm text-muted">Показаны только квизы категории «{getCategoryDisplayName(selectedCategory.type)}».</p>
             </div>
             <Link
               href="/admin/topics/new"
               className="btn border border-emerald-500 bg-emerald-600 text-white shadow-[0_10px_28px_rgba(16,185,129,0.22)] hover:bg-emerald-700 focus-visible:ring-4 focus-visible:ring-emerald-300/45"
             >
               <Plus size={17} />
-              Создать тему
+              Создать квиз
             </Link>
           </div>
 
           {filteredTopics.length === 0 ? (
             <div className="apple-card p-5 text-sm text-muted">
-              В этой категории пока нет тем. Сначала создайте тему в разделе “Управлять темами”.
+              В этой категории пока нет квизов. Нажмите «Создать квиз», чтобы добавить первый.
             </div>
           ) : (
             <div className="grid gap-3 lg:grid-cols-2">
@@ -173,7 +178,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
           <div className="rounded-[30px] border border-white/70 bg-white/[0.82] p-4 shadow-[0_18px_60px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.80)] backdrop-blur md:p-5">
             <div className="mb-1 inline-flex rounded-full border border-black/[0.06] bg-black/[0.04] px-2.5 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-muted">Шаг 3</div>
             <h2 className="text-xl font-extrabold tracking-[-0.03em] text-foreground">Добавьте вопрос</h2>
-            <p className="mt-1 text-sm text-muted">Тема и тип медиа зафиксированы. После сохранения форма очистится для следующего вопроса.</p>
+            <p className="mt-1 text-sm text-muted">Квиз и тип медиа зафиксированы. После сохранения форма очистится для следующего вопроса.</p>
           </div>
           {successMessage && <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-700">{successMessage}</div>}
           <QuestionForm
@@ -191,8 +196,8 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
             key={selectedTopic.id}
             topicId={selectedTopic.id}
             refreshKey={questionsRefreshKey}
-            title="Вопросы выбранной темы"
-            description={`Список вопросов темы «${selectedTopic.title}».`}
+            title="Вопросы выбранного квиза"
+            description={`Список вопросов квиза «${selectedTopic.title}».`}
           />
         </section>
       )}

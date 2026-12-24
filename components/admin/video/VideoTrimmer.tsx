@@ -45,7 +45,6 @@ type VideoThumbnail = {
 const DEFAULT_THUMBNAIL_COUNT = 12;
 const MIN_THUMBNAIL_COUNT = 8;
 const MAX_THUMBNAIL_COUNT = 18;
-const timelinePadding = 16;
 const zoomLevels = [1, 2, 4, 8] as const;
 const dragZoomPixelThreshold = 6;
 const minZoomSelectionDuration = 1;
@@ -305,7 +304,6 @@ export function VideoTrimmer({
   const timelineViewportRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
-  const intervalRef = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const timelineZoomDragRef = useRef<TimelineZoomDragState | null>(null);
   const previewSelectionRef = useRef(false);
@@ -343,10 +341,10 @@ export function VideoTrimmer({
   const viewportPlayheadPercent = secondsToViewportPercent(currentTime, viewportStart, viewportDuration);
   const zoomSelectionStartPercent = timelineZoomSelection && duration > 0 ? secondsToViewportPercent(timelineZoomSelection.start, viewportStart, viewportDuration) : 0;
   const zoomSelectionWidthPercent = timelineZoomSelection && duration > 0 ? secondsToViewportPercent(timelineZoomSelection.end, viewportStart, viewportDuration) - zoomSelectionStartPercent : 0;
-  const rulerWidth = Math.max(0, timelineViewportWidth - timelinePadding * 2);
+  const rulerWidth = timelineViewportWidth;
   const rulerTicks = useMemo(() => buildRulerTicks(viewportDuration, rulerWidth), [viewportDuration, rulerWidth]);
   const visibleThumbnailTiles = useMemo(() => {
-    const tileCount = clamp(Math.ceil((timelineViewportWidth || 720) / 96), 6, 18);
+    const tileCount = clamp(Math.ceil((timelineViewportWidth || 720) / 96), 2, 18);
     const fallbackCount = Math.max(DEFAULT_THUMBNAIL_COUNT, Math.round(tileCount));
     return Array.from({ length: Math.round(tileCount) }, (_, index) => {
       const tileStart = viewportStart + (viewportDuration * index) / tileCount;
@@ -364,10 +362,6 @@ export function VideoTrimmer({
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
-    }
-    if (intervalRef.current) {
-      window.clearInterval(intervalRef.current);
-      intervalRef.current = null;
     }
   }, []);
 
@@ -427,9 +421,8 @@ export function VideoTrimmer({
   const secondsFromClientX = useCallback((clientX: number) => {
     const rect = timelineRef.current?.getBoundingClientRect();
     if (!rect || !duration) return 0;
-    const trackLeft = rect.left + timelinePadding;
-    const trackWidth = Math.max(1, rect.width - timelinePadding * 2);
-    const relativeX = clamp(clientX - trackLeft, 0, trackWidth);
+    const trackWidth = Math.max(1, rect.width);
+    const relativeX = clamp(clientX - rect.left, 0, trackWidth);
     return clamp(viewportStart + (relativeX / trackWidth) * viewportDuration, 0, duration);
   }, [duration, viewportDuration, viewportStart]);
 
@@ -485,15 +478,15 @@ export function VideoTrimmer({
     previewSelectionRef.current = false;
     try {
       await video.play();
+      stopRaf();
       setIsPlaying(true);
       rafRef.current = requestAnimationFrame(tick);
-      intervalRef.current = window.setInterval(tick, 80);
     } catch {
       previewSelectionRef.current = false;
       setIsPlaying(false);
       setError("Браузер не смог запустить воспроизведение.");
     }
-  }, [currentTime, duration, isPlaying, pause, tick]);
+  }, [currentTime, duration, isPlaying, pause, tick, stopRaf]);
 
   const stop = useCallback(() => {
     const video = videoRef.current;
@@ -800,17 +793,17 @@ export function VideoTrimmer({
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
         <button type="button" className="media-control-button" disabled={!duration} onClick={() => void togglePlay()}>
           {isPlaying ? <Pause size={18} /> : <Play size={18} />}
-          {isPlaying ? "Пауза" : "Play / Pause"}
+          {isPlaying ? "Пауза" : "Воспроизвести"}
         </button>
         <button type="button" className="media-control-button" disabled={!duration} onClick={stop}>
           <Square size={18} />
-          Stop
+          Стоп
         </button>
       </div>
 
       <div className="mt-4 overflow-hidden rounded-[24px] border border-emerald-300/20 bg-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
         <div className="flex flex-col justify-between gap-2 border-b border-white/[0.08] bg-slate-950/58 px-4 py-3 text-sm text-white/70 md:flex-row md:items-center">
-          <span>{metadataLoading ? "Загружаем metadata..." : `Текущий кадр: ${formatTime(currentTime)} из ${formatTime(duration)}`}</span>
+          <span>{metadataLoading ? "Читаем параметры видео…" : `Текущий кадр: ${formatTime(currentTime)} из ${formatTime(duration)}`}</span>
           <span>
             {thumbnailsLoading
               ? "Готовим кадры таймлайна..."
@@ -820,7 +813,7 @@ export function VideoTrimmer({
 
         <div className="border-b border-white/[0.08] bg-slate-950/58 px-4 py-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-300">Overview</span>
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-300">Обзор</span>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold tabular-nums text-slate-200">
                 {formatTime(viewportStart)} — {formatTime(viewportEnd)}
@@ -829,7 +822,7 @@ export function VideoTrimmer({
                 <button
                   type="button"
                   className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
-                  aria-label="Уменьшить масштаб timeline"
+                  aria-label="Уменьшить масштаб видео"
                   onClick={() => changeZoom("out")}
                   disabled={!duration || zoomLevel <= zoomLevels[0] + 0.01}
                 >
@@ -841,7 +834,7 @@ export function VideoTrimmer({
                 <button
                   type="button"
                   className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
-                  aria-label="Увеличить масштаб timeline"
+                  aria-label="Увеличить масштаб видео"
                   onClick={() => changeZoom("in")}
                   disabled={!duration || zoomLevel >= zoomLevels[zoomLevels.length - 1] - 0.01}
                 >
@@ -907,7 +900,7 @@ export function VideoTrimmer({
                         : "absolute bottom-0 block h-2 border-l border-white/22"
                     }
                   />
-                  {tick.label && (
+                  {tick.label && tick.time * rulerWidth <= viewportDuration * (rulerWidth - 54) && (
                     <span className="absolute left-1 top-0.5 whitespace-nowrap text-[10px] font-semibold tabular-nums text-white/70">
                       {formatRulerTime(viewportStart + tick.time)}
                     </span>
@@ -915,7 +908,7 @@ export function VideoTrimmer({
                 </div>
               ))}
             </div>
-            <div className="absolute inset-x-0 bottom-3 top-8 grid border-y border-white/10" style={{ gridTemplateColumns: `repeat(${visibleThumbnailTiles.length}, minmax(72px, 1fr))` }}>
+            <div className="absolute inset-x-0 bottom-3 top-8 grid border-y border-white/10" style={{ gridTemplateColumns: `repeat(${visibleThumbnailTiles.length}, minmax(0, 1fr))` }}>
               {visibleThumbnailTiles.map((tile) => (
                 tile.thumbnail ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -997,14 +990,14 @@ export function VideoTrimmer({
                   onPointerMove={updateDrag}
                   onPointerUp={finishDrag}
                   onPointerCancel={finishDrag}
-                  aria-label="Переместить playhead"
+                  aria-label="Переместить курсор"
                 />
               </>
             )}
           </div>
         </div>
 
-        <p className="mt-3 text-sm text-white/58">Перетащите края, выделенную область или playhead. В квизе будет проигрываться только выбранный диапазон.</p>
+        <p className="mt-3 text-sm text-white/58">Перетащите края, выделенную область или курсор. В квизе будет проигрываться только выбранный диапазон.</p>
       </div>
 
       {error && <p className="mt-3 rounded-2xl border border-danger/25 bg-danger/15 p-3 text-sm text-white">{error}</p>}

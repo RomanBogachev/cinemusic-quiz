@@ -30,12 +30,20 @@ export function AdminUsersManager() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const [unavailable, setUnavailable] = useState(false);
+  const [updating, setUpdating] = useState(false);
+
   async function loadUsers() {
-    const response = await fetch("/api/admin/users", { cache: "no-store" });
-    if (!response.ok) return;
-    const payload = (await response.json()) as UsersPayload;
-    setUsers(payload.users);
-    setCurrentUserId(payload.currentUserId);
+    try {
+      const response = await fetch("/api/admin/users", { cache: "no-store" });
+      if (!response.ok) throw Error();
+      const payload = (await response.json()) as UsersPayload;
+      setUsers(payload.users);
+      setCurrentUserId(payload.currentUserId);
+      setUnavailable(false);
+    } catch {
+      setUnavailable(true);
+    }
   }
 
   useEffect(() => {
@@ -47,48 +55,80 @@ export function AdminUsersManager() {
     setLoading(true);
     setError(null);
     setMessage(null);
-    const response = await fetch("/api/admin/users", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username, email, name, password, passwordConfirm })
-    });
-    setLoading(false);
-    if (!response.ok) {
-      const payload = (await response.json()) as { error?: string };
-      setError(payload.error ?? "Не удалось создать пользователя");
-      return;
+    try {
+      const response = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username, email, name, password, passwordConfirm }),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: string };
+        setError(payload.error ?? "Не удалось создать пользователя");
+        return;
+      }
+      setUsername("");
+      setEmail("");
+      setName("");
+      setPassword("");
+      setPasswordConfirm("");
+      setMessage("Администратор создан");
+      await loadUsers();
+    } catch {
+      setError("Нет ответа сервера. Проверьте список перед повтором.");
+    } finally {
+      setLoading(false);
     }
-    setUsername("");
-    setEmail("");
-    setName("");
-    setPassword("");
-    setPasswordConfirm("");
-    setMessage("Администратор создан");
-    await loadUsers();
   }
 
   async function updateUser(id: string, payload: { password?: string; isActive?: boolean }) {
     setError(null);
     setMessage(null);
-    const response = await fetch(`/api/admin/users/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    if (!response.ok) {
-      const body = (await response.json()) as { error?: string };
-      setError(body.error ?? "Не удалось обновить пользователя");
-      return;
+    if (updating) return;
+    setUpdating(true);
+    try {
+      const response = await fetch(`/api/admin/users/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const body = (await response.json()) as { error?: string };
+        setError(body.error ?? "Не удалось обновить пользователя");
+        return;
+      }
+      setPasswordByUser((current) => ({ ...current, [id]: "" }));
+      setMessage("Пользователь обновлён");
+      await loadUsers();
+    } catch {
+      setError("Не удалось подтвердить изменение. Обновите список.");
+    } finally {
+      setUpdating(false);
     }
-    setPasswordByUser((current) => ({ ...current, [id]: "" }));
-    setMessage("Пользователь обновлён");
-    await loadUsers();
   }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
-      <section className="apple-card p-5 md:p-6">
-        <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-foreground">Администраторы</h2>
+      {error && (
+        <p role="alert" className="lg:col-span-2 text-danger">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="lg:col-span-2 text-emerald-700">
+          {message}
+        </p>
+      )}
+      <section className="apple-card studio-users self-start p-5 md:p-6">
+        {unavailable && (
+          <p role="alert">
+            Список недоступен.{" "}
+            <button className="btn" onClick={() => loadUsers()}>
+              Повторить
+            </button>
+          </p>
+        )}
+        <h2 className="text-xl font-semibold tracking-[-0.03em] text-foreground">Учётные записи</h2>
         <div className="mt-4 overflow-hidden rounded-2xl border border-black/[0.06]">
           <table className="w-full text-left text-sm">
             <thead className="bg-black/[0.03] text-xs uppercase tracking-[0.12em] text-muted">
@@ -108,25 +148,31 @@ export function AdminUsersManager() {
                     {user.email && <div className="text-xs text-muted">{user.email}</div>}
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${user.isActive ? "bg-emerald-500/15 text-emerald-700" : "bg-rose-500/15 text-rose-700"}`}>
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${user.isActive ? "bg-emerald-500/15 text-emerald-700" : "bg-rose-500/15 text-rose-700"}`}
+                    >
                       {user.isActive ? "Активен" : "Отключён"}
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex min-w-[220px] gap-2">
+                    <div className="flex gap-2 flex-wrap">
                       <input
-                        className="input h-9 text-sm"
+                        className="input h-9 flex-1 text-sm"
+                        aria-label={`Новый пароль для ${user.username}`}
+                        autoComplete="new-password"
                         type="password"
                         minLength={8}
                         placeholder="Новый пароль"
                         value={passwordByUser[user.id] ?? ""}
-                        onChange={(event) => setPasswordByUser((current) => ({ ...current, [user.id]: event.target.value }))}
+                        onChange={(event) =>
+                          setPasswordByUser((current) => ({ ...current, [user.id]: event.target.value }))
+                        }
                       />
                       <button
                         className="btn btn-ghost h-9 px-3 text-xs"
                         type="button"
                         onClick={() => updateUser(user.id, { password: passwordByUser[user.id] ?? "" })}
-                        disabled={!passwordByUser[user.id]}
+                        disabled={updating || !passwordByUser[user.id]}
                       >
                         Сменить
                       </button>
@@ -136,7 +182,7 @@ export function AdminUsersManager() {
                     <button
                       className={`btn h-9 px-3 text-xs ${user.isActive ? "btn-ghost text-rose-700" : "btn-ghost text-emerald-700"}`}
                       type="button"
-                      disabled={user.id === currentUserId && user.isActive}
+                      disabled={updating || (user.id === currentUserId && user.isActive)}
                       onClick={() => updateUser(user.id, { isActive: !user.isActive })}
                     >
                       {user.isActive ? "Отключить" : "Включить"}
@@ -150,14 +196,27 @@ export function AdminUsersManager() {
       </section>
 
       <form onSubmit={createUser} className="apple-card p-5 md:p-6">
-        <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-foreground">Добавить администратора</h2>
+        <h2 className="text-xl font-semibold tracking-[-0.03em] text-foreground">Новый администратор</h2>
         <label className="mt-4 block">
           <span className="mb-2 block text-sm font-semibold text-muted">Пользователь</span>
-          <input className="input" type="text" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required />
+          <input
+            className="input"
+            type="text"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            autoComplete="username"
+            required
+          />
         </label>
         <label className="mt-4 block">
           <span className="mb-2 block text-sm font-semibold text-muted">Email, необязательно</span>
-          <input className="input" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" />
+          <input
+            className="input"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="email"
+          />
         </label>
         <label className="mt-4 block">
           <span className="mb-2 block text-sm font-semibold text-muted">Имя</span>
@@ -165,14 +224,29 @@ export function AdminUsersManager() {
         </label>
         <label className="mt-4 block">
           <span className="mb-2 block text-sm font-semibold text-muted">Пароль</span>
-          <input className="input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
+          <input
+            className="input"
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="new-password"
+            minLength={8}
+            required
+          />
         </label>
         <label className="mt-4 block">
           <span className="mb-2 block text-sm font-semibold text-muted">Подтверждение пароля</span>
-          <input className="input" type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} autoComplete="new-password" minLength={8} required />
+          <input
+            className="input"
+            type="password"
+            value={passwordConfirm}
+            onChange={(event) => setPasswordConfirm(event.target.value)}
+            autoComplete="new-password"
+            minLength={8}
+            required
+          />
         </label>
-        {error && <p className="mt-4 text-sm text-danger">{error}</p>}
-        {message && <p className="mt-4 text-sm text-emerald-700">{message}</p>}
+
         <button className="btn btn-primary mt-5 w-full" type="submit" disabled={loading}>
           {loading ? "Создаю..." : "Добавить"}
         </button>

@@ -52,12 +52,7 @@ type AudioWaveformEditorProps = {
   onSaved?: (updatedAt: string) => void;
 };
 
-const segmentDurations = [
-  { value: 1, label: "1 сек", className: "bg-sky-500 text-white shadow-[0_10px_28px_rgba(14,165,233,0.28)] hover:bg-sky-400 focus-visible:ring-sky-300/40" },
-  { value: 3, label: "3 сек", className: "bg-emerald-500 text-white shadow-[0_10px_28px_rgba(16,185,129,0.28)] hover:bg-emerald-400 focus-visible:ring-emerald-300/40" },
-  { value: 5, label: "5 сек", className: "bg-orange-500 text-white shadow-[0_10px_28px_rgba(249,115,22,0.28)] hover:bg-orange-400 focus-visible:ring-orange-300/40" },
-  { value: 10, label: "10 сек", className: "bg-rose-600 text-white shadow-[0_10px_28px_rgba(225,29,72,0.28)] hover:bg-rose-500 focus-visible:ring-rose-300/40" }
-] as const;
+const segmentDurations = [1, 3, 5, 10] as const;
 
 const minSegmentDuration = 0.1;
 const regionColor = "rgba(251, 191, 36, 0)";
@@ -190,7 +185,7 @@ export function AudioWaveformEditor({
 
   const selectedDuration = useMemo(() => Math.max(0, end - start), [end, start]);
   selectedDurationRef.current = selectedDuration;
-  const activeDuration = segmentDurations.find((durationOption) => Math.abs(durationOption.value - selectedDuration) < 0.05)?.value ?? null;
+  const activeDuration = segmentDurations.find((seconds) => Math.abs(seconds - selectedDuration) < 0.05) ?? null;
   activeDurationRef.current = activeDuration;
   const playheadPercent = duration > 0 ? clamp((currentTime / duration) * 100, 0, 100) : 0;
   const segmentStartPercent = duration > 0 ? clamp((start / duration) * 100, 0, 100) : 0;
@@ -338,8 +333,8 @@ export function AudioWaveformEditor({
       container: containerRef.current,
       url: src,
       height: 170,
-      waveColor: "#10b981",
-      progressColor: "#14b8a6",
+      waveColor: "#d9b875",
+      progressColor: "#95d5bb",
       cursorColor: "#f43f5e",
       cursorWidth: 1,
       barWidth: 3,
@@ -727,15 +722,21 @@ export function AudioWaveformEditor({
       return;
     }
     if (endRef.current <= startRef.current) {
-      setError("Выберите фрагмент на timeline");
+      setError("Выберите фрагмент на шкале времени");
       return;
     }
+    if (startRef.current + 10 > durationRef.current) {
+      setError("Для четырёх нарезок нужно не меньше 10 секунд от выбранного начала.");
+      return;
+    }
+    setError(null);
     setSaving(true);
     try {
       const response = await fetch("/api/audio/segments", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ questionId, expectedUpdatedAt, startTime: startRef.current, endTime: endRef.current })
+        // All four clips share the same one-second base, independent of the preview preset.
+        body: JSON.stringify({ questionId, expectedUpdatedAt, startTime: startRef.current, endTime: startRef.current + 1 })
       });
       const payload = (await response.json()) as { error?: string; question: { updatedAt: string } };
       if (!response.ok) {
@@ -765,10 +766,10 @@ export function AudioWaveformEditor({
           </div>
           <h3 className="text-2xl font-extrabold tracking-[-0.04em] text-white">Редактор аудиофрагмента</h3>
           <p className="mt-1 max-w-3xl text-sm font-medium leading-6 text-slate-200">
-            Поставьте playhead на нужный момент и выберите длительность фрагмента. Пробел — Play/Pause.
+            Установите курсор и выберите длительность. Пробел запускает и приостанавливает трек.
           </p>
         </div>
-        <div className="rounded-full border border-cyan-200/40 bg-cyan-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_26px_rgba(103,232,249,0.16)]">
+        <div className="shrink-0 whitespace-nowrap rounded-full border border-cyan-200/40 bg-cyan-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-cyan-950 shadow-[0_10px_26px_rgba(103,232,249,0.16)]">
           {formatTime(currentTime)} / {duration ? formatTime(duration) : "..."}
         </div>
       </div>
@@ -776,14 +777,14 @@ export function AudioWaveformEditor({
       <div className="relative max-w-full overflow-hidden rounded-[24px] border border-emerald-300/20 bg-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
         {!ready && (
           <div className="pointer-events-none absolute inset-x-4 top-1/2 z-20 -translate-y-1/2 rounded-2xl border border-emerald-300/20 bg-slate-950/90 px-4 py-3 text-center text-sm font-semibold text-slate-200 shadow-lg backdrop-blur">
-            Загружаем waveform...
+            Загружаем звуковую волну…
           </div>
         )}
 
         <div className="border-b border-white/[0.08] bg-slate-950/58 px-4 py-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-300">
-              Overview
+              Обзор
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] font-bold tabular-nums text-slate-200">
@@ -793,6 +794,7 @@ export function AudioWaveformEditor({
                 <button
                   type="button"
                   className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+                  aria-label="Уменьшить масштаб аудио"
                   onClick={() => changeZoom("out")}
                   disabled={!ready || zoomLevel <= zoomLevels[0] + 0.01}
                 >
@@ -804,6 +806,7 @@ export function AudioWaveformEditor({
                 <button
                   type="button"
                   className="rounded-full px-3 py-1.5 text-xs font-extrabold text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/50 disabled:cursor-not-allowed disabled:text-slate-500"
+                  aria-label="Увеличить масштаб аудио"
                   onClick={() => changeZoom("in")}
                   disabled={!ready || zoomLevel >= zoomLevels[zoomLevels.length - 1] - 0.01}
                 >
@@ -828,12 +831,12 @@ export function AudioWaveformEditor({
             onPointerDown={handleOverviewPointerDown}
             onPointerMove={handleOverviewPointerMove}
           >
-            <div className="pointer-events-none absolute inset-x-3 inset-y-2 flex items-center gap-px">
+            <div className="pointer-events-none absolute inset-x-3 inset-y-2 flex items-center">
               {overviewPeaks.length > 0 ? (
                 overviewPeaks.map((peak, index) => (
                   <span
                     key={`${index}-${peak.toFixed(3)}`}
-                    className="min-w-px flex-1 rounded-full bg-gradient-to-t from-emerald-500/55 via-teal-300/75 to-emerald-100/90 shadow-[0_0_8px_rgba(45,212,191,0.12)]"
+                    className="min-w-0 flex-1 rounded-full bg-gradient-to-t from-emerald-500/55 via-teal-300/75 to-emerald-100/90 shadow-[0_0_8px_rgba(45,212,191,0.12)]"
                     style={{ height: `${Math.max(10, peak * 100)}%` }}
                   />
                 ))
@@ -888,7 +891,7 @@ export function AudioWaveformEditor({
                         : "absolute bottom-0 block h-2.5 border-l border-emerald-100/28"
                     }
                   />
-                  {tick.label && (
+                  {tick.label && tick.time * rulerWidth <= duration * (rulerWidth - 54) && (
                     <span className="absolute left-1 top-0 whitespace-nowrap text-[10px] font-semibold tabular-nums text-emerald-100/70">
                       {formatRulerTime(tick.time)}
                     </span>
@@ -963,7 +966,7 @@ export function AudioWaveformEditor({
             <button
               type="button"
               data-playhead-handle
-              aria-label="Переместить playhead"
+              aria-label="Переместить курсор"
               className="absolute bottom-4 z-50 h-4 w-4 -translate-x-1/2 rounded-full border border-white bg-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.72)] transition hover:scale-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-300/35"
               style={{ left: `calc(1rem + (100% - 2rem) * ${playheadPercent / 100})` }}
               onPointerDown={handlePlayheadPointerDown}
@@ -987,7 +990,7 @@ export function AudioWaveformEditor({
             disabled={!ready}
           >
             {playing ? <Pause size={18} /> : <Play size={18} />}
-            Play / Pause
+            {playing ? "Пауза" : "Воспроизвести"}
           </button>
           <button
             type="button"
@@ -996,14 +999,14 @@ export function AudioWaveformEditor({
             disabled={!ready}
           >
             <Square size={18} />
-            Stop
+            Стоп
           </button>
           <button
             type="button"
             className="inline-flex min-h-11 items-center justify-center rounded-full border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-sm font-extrabold text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.16)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/50 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
             onClick={() => nudgePlayhead(-0.5)}
             disabled={!ready}
-            aria-label="Сдвинуть playhead на 0.5 секунды назад"
+            aria-label="Сдвинуть курсор на 0,5 секунды назад"
           >
             -0.5 сек
           </button>
@@ -1012,7 +1015,7 @@ export function AudioWaveformEditor({
             className="inline-flex min-h-11 items-center justify-center rounded-full border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-sm font-extrabold text-cyan-950 shadow-[0_10px_24px_rgba(103,232,249,0.16)] transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/50 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-500/40 disabled:bg-slate-800 disabled:text-slate-300"
             onClick={() => nudgePlayhead(0.5)}
             disabled={!ready}
-            aria-label="Сдвинуть playhead на 0.5 секунды вперёд"
+            aria-label="Сдвинуть курсор на 0,5 секунды вперёд"
           >
             +0.5 сек
           </button>
@@ -1023,29 +1026,28 @@ export function AudioWaveformEditor({
 
         <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-white/[0.12] bg-slate-900/70 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
           <span className="px-2 text-xs font-extrabold uppercase tracking-[0.18em] text-slate-200">Фрагмент</span>
-          {segmentDurations.map((durationOption) => (
+          {segmentDurations.map((seconds) => (
             <button
-              key={durationOption.value}
+              key={seconds}
               type="button"
-              className={`inline-flex h-10 items-center justify-center rounded-xl px-4 text-sm font-extrabold transition focus-visible:outline-none focus-visible:ring-4 ${
-                durationOption.className
-              } ${activeDuration === durationOption.value ? "scale-[1.03] ring-2 ring-white/75" : "opacity-88 hover:opacity-100"}`}
-              onClick={() => void chooseSegment(durationOption.value)}
+              aria-pressed={activeDuration === seconds}
+              className="btn disabled:opacity-50 aria-pressed:!bg-[#d9b875] aria-pressed:!text-[#181b22]"
+              onClick={() => void chooseSegment(seconds)}
               disabled={!ready}
             >
-              {durationOption.label}
+              {seconds} сек
             </button>
           ))}
-          <div className="ml-auto grid w-full min-w-[240px] grid-cols-3 overflow-hidden rounded-xl border border-amber-200/70 bg-amber-50 text-xs font-extrabold tabular-nums text-amber-950 shadow-[0_10px_24px_rgba(251,191,36,0.14)] sm:w-auto">
-            <span className="border-r border-amber-200 px-3 py-2">
+          <div className="ml-auto grid w-full min-w-0 grid-cols-3 overflow-hidden rounded-xl border border-amber-200/70 bg-amber-50 text-xs font-extrabold tabular-nums text-amber-950 shadow-[0_10px_24px_rgba(251,191,36,0.14)] sm:w-auto">
+            <span className="border-r border-amber-200 px-1 py-2 sm:px-3">
               <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Начало</span>
               {formatTime(start)}
             </span>
-            <span className="border-r border-amber-200 px-3 py-2">
+            <span className="border-r border-amber-200 px-1 py-2 sm:px-3">
               <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Конец</span>
               {formatTime(end)}
             </span>
-            <span className="px-3 py-2">
+            <span className="px-1 py-2 sm:px-3">
               <span className="block text-[10px] uppercase tracking-[0.14em] text-amber-700">Длина</span>
               {formatTime(selectedDuration)}
             </span>
@@ -1058,10 +1060,10 @@ export function AudioWaveformEditor({
               type="button"
               className="btn btn-primary disabled:cursor-not-allowed disabled:border-slate-600 disabled:bg-slate-800 disabled:text-slate-200 disabled:shadow-none"
               onClick={() => void saveSegments()}
-              disabled={saving}
+              disabled={!ready || saving}
             >
               <Save size={18} />
-              {saving ? "Сохраняю..." : "Применить настройки"}
+              {saving ? "Сохраняю..." : "Создать нарезки 1, 3, 5 и 10 с"}
             </button>
           ) : (
             <p className="max-w-md rounded-2xl border border-white/[0.10] bg-white/[0.04] px-3 py-2 text-right text-xs font-semibold leading-5 text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">

@@ -74,7 +74,7 @@ export function QuestionForm({
   const [mediaFilePath, setMediaFilePath] = useState(question?.mediaFilePath ?? "");
   const [audioStart, setAudioStart] = useState(question?.audioStart?.toString() ?? "0");
   const [audioEnd, setAudioEnd] = useState(question?.audioEnd?.toString() ?? "");
-  const [audioPreviewSrc, setAudioPreviewSrc] = useState<string | null>(null);
+  const [localPreviewSrc, setLocalPreviewSrc] = useState<string | null>(null);
   const [uploadState, setUploadState] = useState<{ loading: boolean; error: string | null }>({
     loading: false,
     error: null,
@@ -95,7 +95,7 @@ export function QuestionForm({
     question.topicCardId === topicCardId &&
     question.mediaType !== expectedMediaType,
   );
-  const audioEditorSrc = mediaType === "audio" ? (audioPreviewSrc ?? mediaFilePath) : "";
+  const audioEditorSrc = mediaType === "audio" ? (localPreviewSrc ?? mediaFilePath) : "";
   const similarAnswers = useMemo(() => {
     const normalizedAnswer = normalizeAnswer(answer);
     if (normalizedAnswer.length < 3) return [];
@@ -124,7 +124,7 @@ export function QuestionForm({
 
   useEffect(() => {
     setVideoReady(mediaType !== "video" || !mediaFilePath);
-  }, [mediaFilePath, mediaType]);
+  }, [localPreviewSrc, mediaType, mediaFilePath]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -178,7 +178,8 @@ export function QuestionForm({
         onSaved(payload, advance);
         return;
       }
-      router.push(`/admin/topics/${payload.topicCardId ?? topicCardId}`);
+      const base = `/admin/topics/${payload.topicCardId ?? topicCardId}`;
+      router.push(!question && payload.id ? base + "?tab=questions&q=" + payload.id : base);
       router.refresh();
     } catch {
       setError("Нет ответа сервера. Правки сохранены в форме.");
@@ -221,7 +222,7 @@ export function QuestionForm({
               <div className="grid gap-4 lg:grid-cols-2">
                 {lockedTopicId && selectedTopic ? (
                   <div>
-                    <span className="mb-1.5 block text-xs font-semibold text-muted">Выбранная тема</span>
+                    <span className="mb-1.5 block text-xs font-semibold text-muted">Выбранный квиз</span>
                     <div
                       className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${getCategoryCardClassName(selectedTopic.quizType.type)}`}
                     >
@@ -231,8 +232,9 @@ export function QuestionForm({
                   </div>
                 ) : (
                   <label>
-                    <span className="mb-1.5 block text-xs font-semibold text-muted">Тема</span>
+                    <span className="mb-1.5 block text-xs font-semibold text-muted">Квиз</span>
                     <select
+                      aria-label="Квиз"
                       className="input text-sm"
                       value={topicCardId}
                       onChange={(event) => {
@@ -271,7 +273,7 @@ export function QuestionForm({
                     )}
                     {mediaMismatch && (
                       <p className="mt-2 text-xs leading-5 text-warning">
-                        У этого существующего вопроса тип медиа отличается от категории темы. При смене темы тип будет
+                        У этого существующего вопроса тип медиа отличается от категории квиза. При смене квиза тип будет
                         выбран автоматически.
                       </p>
                     )}
@@ -288,6 +290,7 @@ export function QuestionForm({
                     onChange={(e) => {
                       setMediaType(e.target.checked ? "text" : expectedMediaType);
                       setMediaFilePath("");
+                      setLocalPreviewSrc(null);
                     }}
                   />{" "}
                   Текстовый вопрос
@@ -331,7 +334,7 @@ export function QuestionForm({
                         <div className="font-bold text-foreground">{candidate.answer}</div>
                         <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs leading-5 text-muted">
                           <span>
-                            Тема:{" "}
+                            Квиз:{" "}
                             <Link
                               href={`/admin/topics/${candidate.topicId}`}
                               className="font-semibold text-primary hover:underline"
@@ -362,7 +365,7 @@ export function QuestionForm({
                     mark();
                     setMediaFilePath(path);
                   }}
-                  onLocalPreviewChange={mediaType === "audio" ? setAudioPreviewSrc : undefined}
+                  onLocalPreviewChange={setLocalPreviewSrc}
                   onUploadStateChange={(state) => {
                     mark();
                     setUploadState(state);
@@ -373,7 +376,7 @@ export function QuestionForm({
               {mediaType === "image" && mediaFilePath && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={mediaFilePath}
+                  src={localPreviewSrc ?? mediaFilePath}
                   alt="Предпросмотр вопроса"
                   className="mx-auto max-h-80 max-w-full object-contain"
                 />
@@ -381,14 +384,13 @@ export function QuestionForm({
               {mediaType === "audio" && (
                 <div className="grid gap-3">
                   {audioEditorSrc && (
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold leading-5 text-emerald-900">
-                      Фрагмент выбирается на timeline ниже и сохраняется автоматически как start/end. Ручные поля начала
-                      и конца больше не нужны.
+                    <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-sm leading-5 text-emerald-200">
+                      Выберите начало фрагмента на звуковой дорожке ниже.
                     </div>
                   )}
                   {!audioEditorSrc && (
                     <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
-                      Загрузите аудиофайл, чтобы сразу открыть waveform и выбрать стартовый фрагмент.
+                      Загрузите аудиофайл, чтобы выбрать начало фрагмента.
                     </div>
                   )}
                 </div>
@@ -407,7 +409,7 @@ export function QuestionForm({
                     mark();
                     setUploadState({ loading: false, error: null });
                     setMediaFilePath("");
-                    setAudioPreviewSrc(null);
+                    setLocalPreviewSrc(null);
                   }}
                 >
                   Убрать файл из вопроса
@@ -442,7 +444,7 @@ export function QuestionForm({
         {mediaType === "video" && mediaFilePath && (
           <div data-timeline className="mt-6 min-w-0">
             <VideoTrimmer
-              src={mediaFilePath}
+              src={localPreviewSrc ?? mediaFilePath}
               initialStart={Number(videoStart)}
               initialEnd={Number(videoEnd)}
               onReadyChange={setVideoReady}

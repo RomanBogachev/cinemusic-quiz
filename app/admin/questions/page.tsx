@@ -41,12 +41,8 @@ export default async function AdminQuestionsPage() {
   return (
     <AdminLayout>
       <CinemaBackground />
-      <div className="mb-6 overflow-hidden rounded-[30px] border border-white/70 bg-[linear-gradient(135deg,rgba(255,255,255,0.92),rgba(255,255,255,0.70)),radial-gradient(circle_at_right,rgba(124,58,237,0.16),transparent_42%)] p-5 shadow-[0_18px_60px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur md:p-6">
-        <div>
-          <div className="mb-2 inline-flex rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-violet-800">Медиа-вопросы</div>
-          <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-foreground">Вопросы</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Выберите тип вопроса, затем тему и добавьте медиа-вопрос.</p>
-        </div>
+      <div className="studio-heading">
+        <h1>Добавить вопрос</h1>
       </div>
       <QuestionsFlow categories={serializedCategories} topics={serializedTopics} existingAnswerCandidates={existingAnswerCandidates} />
     </AdminLayout>

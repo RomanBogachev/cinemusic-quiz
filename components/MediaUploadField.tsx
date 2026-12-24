@@ -19,12 +19,18 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
   const [cropSource, setCropSource] = useState<string | null>(null);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (cropSource) URL.revokeObjectURL(cropSource);
-      if (localPreview) URL.revokeObjectURL(localPreview);
-    };
-  }, [cropSource, localPreview]);
+  useEffect(() => () => {
+    if (cropSource) URL.revokeObjectURL(cropSource);
+  }, [cropSource]);
+  useEffect(() => () => {
+    if (localPreview) URL.revokeObjectURL(localPreview);
+  }, [localPreview]);
+
+  function failed(message: string) {
+    if (kind === "cover") setLocalPreview(null);
+    setError(message);
+    onUploadStateChange?.({ loading: false, error: message });
+  }
 
   async function upload(file: File) {
     setLoading(true);
@@ -38,16 +44,19 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
       const payload = (await response.json()) as { path?: string; error?: string };
       if (!response.ok || !payload.path) {
         const message = payload.error ?? "Не удалось загрузить файл";
-        setError(message);
-        onUploadStateChange?.({ loading: false, error: message });
+        failed(message);
         return;
       }
       onUploadStateChange?.({ loading: false, error: null });
+      if (onLocalPreviewChange) {
+        const url = URL.createObjectURL(file);
+        setLocalPreview(url);
+        onLocalPreviewChange(url);
+      }
       onChange(payload.path);
     } catch {
       const message = "Ошибка соединения. Выберите файл ещё раз.";
-      setError(message);
-      onUploadStateChange?.({ loading: false, error: message });
+      failed(message);
     } finally {
       setLoading(false);
     }
@@ -69,14 +78,6 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
   function handleFile(file: File) {
     if (loading) return;
     if (kind !== "cover") {
-      if (kind === "audio") {
-        const nextPreview = URL.createObjectURL(file);
-        setLocalPreview((current) => {
-          if (current) URL.revokeObjectURL(current);
-          return nextPreview;
-        });
-        onLocalPreviewChange?.(nextPreview);
-      }
       void upload(file);
       return;
     }
@@ -87,29 +88,17 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
       return;
     }
     const nextSource = URL.createObjectURL(file);
-    setCropSource((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return nextSource;
-    });
+    setCropSource(nextSource);
   }
 
   async function applyCroppedCover(file: File, previewUrl: string) {
-    setCropSource((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return null;
-    });
-    setLocalPreview((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return previewUrl;
-    });
+    setCropSource(null);
+    setLocalPreview(previewUrl);
     await upload(file);
   }
 
   function cancelCrop() {
-    setCropSource((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return null;
-    });
+    setCropSource(null);
   }
 
   return (
@@ -134,19 +123,18 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
       >
         {kind === "cover" ? <ImagePlus className="mb-2 text-primary" size={24} /> : <Upload className="mb-2 text-primary" size={24} />}
         <span className="text-sm font-semibold text-foreground">
-          {loading ? "Загружаю..." : kind === "cover" && value ? "Изменить обложку или перетащить сюда" : "Загрузить файл или перетащить сюда"}
+          {loading ? "Загружаю..." : value ? (kind === "cover" ? "Изменить обложку" : "Заменить файл") : "Загрузить файл или перетащить сюда"}
         </span>
         {value && <span className="mt-1.5 max-w-full break-all text-xs leading-5 text-muted">{value}</span>}
       </button>
       {kind === "cover" && value && (
         <button
           type="button"
-          className="btn btn-ghost mt-3 text-danger"
+          className="btn btn-ghost mt-3 text-danger" disabled={loading}
           onClick={() => {
-            setLocalPreview((current) => {
-              if (current) URL.revokeObjectURL(current);
-              return null;
-            });
+            setLocalPreview(null);
+            setError(null);
+            onUploadStateChange?.({ loading: false, error: null });
             onChange("");
           }}
         >
@@ -165,7 +153,7 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
           event.currentTarget.value = "";
         }}
       />
-      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       {cropSource && <CoverImageCropper imageSrc={cropSource} onCancel={cancelCrop} onApply={(file, previewUrl) => void applyCroppedCover(file, previewUrl)} />}
     </div>
   );

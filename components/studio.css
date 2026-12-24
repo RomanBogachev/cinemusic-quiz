@@ -528,3 +528,80 @@
 .studio-main button.group .text-amber-700 {
   color: var(--studio-gold);
 }
+
+/* The shared game player normally occupies the whole game stage. */
+.studio-preview .music {
+  position: static;
+  background: transparent;
+  padding: 0;
+  gap: 12px;
+}
+.studio-preview .bars {
+  flex: none;
+  height: clamp(60px, 12vh, 120px);
+  width: min(100%, 500px);
+}
+.studio-preview .bars i { background: var(--studio-gold); }
+.studio-preview .music strong {
+  font-size: clamp(28px, 5vw, 46px);
+  color: var(--studio-text);
+}
+.studio-preview video {
+  background: black;
+  width: 100%;
+  max-height: 53vh;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.studio-preview .transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.studio-preview .transport button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  background: var(--studio-raised);
+}
+.studio-preview .music .transport:not(.tools) button { min-width: 3.8em; font-size: 15px; }
+.studio-preview .transport svg { width: 18px; height: 18px; }
+.studio-preview .transport button:hover { box-shadow: inset 0 0 0 1px var(--studio-gold); }
+.studio-preview .transport [aria-pressed=true] { background: var(--studio-gold); color: var(--studio-bg); }
+.studio-preview .transport progress { flex: 1; min-width: 50px; height: 6px; }
+.studio-preview .transport input { max-width: 100%; }
+.studio-preview summary { padding: 10px; }
+.studio-main :is(h1,h2,td,.panel) { overflow-wrap: anywhere; }
+.studio-users { container-type: inline-size; }
+.studio-users td:first-child { min-width: 130px; }
+@container (max-width: 740px) {
+  .studio-users :is(table,tbody) { display: block; }
+  .studio-users thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; }
+  .studio-users tr { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--studio-line); }
+  .studio-users td { padding: 0; }
+  .studio-users td:first-child { min-width: 0; }
+  .studio-users td:nth-child(n+3) { grid-column: 1/-1; }
+  .studio-users td:last-child { text-align: left; }
+}
+@media (max-width: 800px) {
+  .studio .input { font-size: 16px; }
+  .studio-preview { padding: 12px; }
+  .studio-preview video ~ .transport input { flex-basis: 100%; }
+  .studio-preview video ~ .transport progress { order: 2; flex-basis: 100%; }
+  .studio-preview .music .transport:not(.tools) button { min-width: 3.6em; }
+  .studio-recent { min-width: 0; display: block; }
+  .studio-recent thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; }
+  .studio-recent tbody { display: block; }
+  .studio-recent tr { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 6px 12px; padding: 12px; border-top: 1px solid var(--studio-line); }
+  .studio-recent td { padding: 0; }
+  .studio-recent td:first-child { grid-row: span 2; }
+  .studio-recent td[colspan] { grid-column: 1/-1; }
+  .studio-recent td:last-child :is(a,button) { width: 44px; height: 44px; }
+}

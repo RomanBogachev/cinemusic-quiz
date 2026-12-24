@@ -21,13 +21,13 @@ export default async function NewQuestionTopicPickerPage() {
       <div className="mb-5">
         <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-foreground">Добавить новый вопрос</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          Выберите тему. Тип медиа для вопроса будет выбран автоматически по категории темы.
+          Выберите квиз. Категория определяет тип медиа.
         </p>
       </div>
 
       {topics.length === 0 ? (
         <div className="apple-card p-5 text-sm text-muted">
-          Тем пока нет. Сначала создайте тему в разделе управления темами.
+          Квизов пока нет. <Link className="studio-link" href="/admin/topics/new">Создать квиз</Link>
         </div>
       ) : (
         <div className="grid gap-3">

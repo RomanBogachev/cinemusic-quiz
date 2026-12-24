@@ -77,6 +77,7 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
           <label>
             <span className="mb-1.5 block text-xs font-semibold text-muted">Описание</span>
             <textarea
+              aria-label="Описание"
               className="input min-h-28 text-sm"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
@@ -87,6 +88,7 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
             <label>
               <span className="mb-1.5 block text-xs font-semibold text-muted">Категория</span>
               <select
+                aria-label="Категория"
                 className="input text-sm"
                 value={quizTypeId}
                 onChange={(event) => setQuizTypeId(event.target.value)}
@@ -104,7 +106,7 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
             <div
               className={`rounded-2xl border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] ${getCategoryCardClassName(selectedQuizType.type)}`}
             >
-              <div className="mb-2 text-xs font-semibold text-muted">Категория темы</div>
+              <div className="mb-2 text-xs font-semibold text-muted">Категория квиза</div>
               <span
                 className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${getCategoryBadgeClassName(selectedQuizType.type)}`}
               >
@@ -136,7 +138,7 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
           </p>
         </div>
       </div>
-      {error && <p className="mt-4 text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-danger">{error}</p>}
       <div className="mt-5 flex justify-end border-t border-black/[0.06] pt-4">
         <button
           type="submit"

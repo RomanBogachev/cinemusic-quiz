@@ -45,7 +45,7 @@ export default async function QuizPreview({
           {q ? "К вопросу" : "Добавить вопрос"}
         </Link>
       </header>
-      <section key={q?.id} className="panel space-y-4 p-5 text-center">
+      <section key={q?.id} className="panel studio-preview space-y-4 p-5 text-center">
         {q?.title && <h2 className="text-xl">{q.title}</h2>}
         {error ? (
           <p role="status">{error}</p>

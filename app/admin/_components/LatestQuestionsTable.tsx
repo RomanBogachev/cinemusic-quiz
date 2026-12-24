@@ -2,7 +2,7 @@
 
 import { Eye, FileQuestion, ImageIcon, Music, Pencil, Trash2, Video } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCategoryBadgeClassName, getCategoryDisplayName } from "@/lib/categories";
 
 type LatestQuestion = {
@@ -38,6 +38,13 @@ type QuestionsTableProps = {
   refreshKey?: number;
 };
 
+function QuestionThumbnail({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <small className="text-danger">Нет файла</small>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img loading="lazy" onError={() => setFailed(true)} src={src} alt="" className="h-12 w-12 rounded-xl object-cover shadow-soft" />;
+}
+
 function MediaPlaceholder({ mediaType }: { mediaType: string }) {
   const Icon = mediaType === "video" ? Video : mediaType === "audio" ? Music : mediaType === "image" ? ImageIcon : FileQuestion;
   return (
@@ -50,18 +57,20 @@ function MediaPlaceholder({ mediaType }: { mediaType: string }) {
 export function QuestionsTable({ title = "Последние добавленные вопросы", description, limit = 10, showHeader = true, topicId, refreshKey = 0 }: QuestionsTableProps) {
   const [data, setData] = useState<QuestionsResponse | null>(null);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [fetching, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
+  const revision = useRef(0);
   const loadQuestions = useCallback(async () => {
+    const current = ++revision.current;
     setLoading(true);
     setError(null);
     try {
       const trimmedQuery = query.trim();
       const params = new URLSearchParams({
-        page: trimmedQuery ? "1" : page.toString(),
+        page: page.toString(),
         limit: limit.toString(),
         sort: "createdAt:desc",
         refresh: refreshKey.toString()
@@ -70,11 +79,12 @@ export function QuestionsTable({ title = "Последние добавленн�
       if (trimmedQuery) params.set("q", trimmedQuery);
       const response = await fetch(`/api/questions?${params.toString()}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Не удалось загрузить вопросы");
-      setData((await response.json()) as QuestionsResponse);
+      const result = (await response.json()) as QuestionsResponse;
+      if (current === revision.current) setData(result);
     } catch {
-      setError("Не удалось загрузить вопросы");
+      if (current === revision.current) setError("Не удалось загрузить вопросы");
     } finally {
-      setLoading(false);
+      if (current === revision.current) setLoading(false);
     }
   }, [limit, page, query, refreshKey, topicId]);
 
@@ -84,7 +94,7 @@ export function QuestionsTable({ title = "Последние добавленн�
 
   useEffect(() => {
     setPage(1);
-  }, [query, topicId]);
+  }, [topicId]);
 
   async function deleteQuestion(id: string) {
     const row = data?.items.find(item => item.id === id);
@@ -107,11 +117,14 @@ export function QuestionsTable({ title = "Последние добавленн�
     }
   }
 
+  // Keep the label and rows on the same response during a page transition.
+  const shownPage = data?.page ?? 1;
+  const loading = fetching || (!error && shownPage !== page);
   const total = data?.total ?? 0;
   const totalPages = data?.totalPages ?? 1;
-  const firstShown = total === 0 ? 0 : (page - 1) * limit + 1;
+  const firstShown = total === 0 ? 0 : (shownPage - 1) * limit + 1;
   const searchActive = query.trim().length > 0;
-  const lastShown = searchActive ? Math.min(data?.items.length ?? 0, total) : Math.min(page * limit, total);
+  const lastShown = Math.min(shownPage * limit, total);
   const visibleItems = data?.items ?? [];
 
   return (
@@ -132,12 +145,12 @@ export function QuestionsTable({ title = "Последние добавленн�
                 className="input h-11 border-black/[0.08] bg-white text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] transition focus:border-primary/50"
                 type="search"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => { setPage(1); setQuery(event.target.value); }}
                 placeholder="Найти вопрос..."
               />
             </label>
             <div className="text-xs font-semibold text-muted">
-              {searchActive ? "Поиск по всей базе вопросов" : `Страница ${page} из ${totalPages}`}
+              {searchActive ? "Поиск по всей базе вопросов" : `Страница ${shownPage} из ${totalPages}`}
             </div>
           </div>
         </div>
@@ -145,12 +158,12 @@ export function QuestionsTable({ title = "Последние добавленн�
 
       <div className="overflow-hidden rounded-[28px] border border-white/70 bg-white/[0.90] p-0 shadow-[0_18px_58px_rgba(15,23,42,0.11),inset_0_1px_0_rgba(255,255,255,0.80)] backdrop-blur">
         <div className="overflow-x-auto">
-          <table className="min-w-[760px] w-full border-collapse text-left text-sm">
+          <table className="studio-recent min-w-[760px] w-full border-collapse text-left text-sm">
             <thead className="border-b border-black/[0.07] bg-slate-950 text-[11px] uppercase tracking-[0.12em] text-slate-100">
               <tr>
-                <th className="px-5 py-3.5 font-bold">Preview</th>
+                <th className="px-5 py-3.5 font-bold">Медиа</th>
                 <th className="px-5 py-3.5 font-bold">Ответ</th>
-                <th className="px-5 py-3.5 font-bold">Тема</th>
+                <th className="px-5 py-3.5 font-bold">Квиз</th>
                 <th className="px-5 py-3.5 font-bold">Категория</th>
                 <th className="px-5 py-3.5 text-right font-bold">Управление</th>
               </tr>
@@ -180,8 +193,7 @@ export function QuestionsTable({ title = "Последние добавленн�
                 <tr key={question.id} className="transition duration-200 hover:bg-primary/[0.055]">
                   <td className="px-5 py-3">
                     {question.mediaType === "image" && question.mediaFilePath ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={question.mediaFilePath} alt="" className="h-12 w-12 rounded-xl object-cover shadow-soft" />
+                      <QuestionThumbnail key={question.mediaFilePath} src={question.mediaFilePath} />
                     ) : (
                       <MediaPlaceholder mediaType={question.mediaType} />
                     )}
@@ -220,12 +232,12 @@ export function QuestionsTable({ title = "Последние добавленн�
         </div>
         <div className="flex flex-col justify-between gap-3 border-t border-black/[0.06] bg-slate-50 px-5 py-3.5 text-sm text-muted md:flex-row md:items-center">
           <span>{searchActive ? `Найдено ${total}` : `Показано ${firstShown}-${lastShown} из ${total}`}</span>
-          {!searchActive && (
-            <div className="flex items-center gap-2">
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn btn-ghost disabled:cursor-not-allowed disabled:opacity-45" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>
                 Назад
               </button>
-              <span className="px-2 font-semibold">Страница {page} из {totalPages}</span>
+              <span className="px-2 font-semibold">Страница {shownPage} из {totalPages}</span>
               <button type="button" className="btn btn-ghost disabled:cursor-not-allowed disabled:opacity-45" disabled={page >= totalPages || loading} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>
                 Вперёд
               </button>

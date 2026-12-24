@@ -11,8 +11,8 @@ export default async function AdminProfilePage() {
     <AdminLayout>
       <CinemaBackground />
       <section className="mb-5">
-        <h1 className="text-4xl font-extrabold tracking-[-0.04em] text-foreground">Пользователи админки</h1>
-        <p className="mt-2 text-muted">Все пользователи имеют доступ администратора. Пароли хранятся в PostgreSQL только как bcrypt hash.</p>
+        <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-foreground">Администраторы</h1>
+        <p className="mt-2 text-muted">Активные администраторы могут редактировать и публиковать квизы.</p>
       </section>
       <AdminUsersManager />
     </AdminLayout>

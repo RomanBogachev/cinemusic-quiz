@@ -69,8 +69,12 @@ export function ImportQuiz({ open = false }: { open?: boolean }) {
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
+              if (busy) return;
               if (e.dataTransfer.files.length === 1) void send(e.dataTransfer.files[0]);
-              else setError("Выберите один JSON-файл");
+              else {
+                setPreview(undefined);
+                setError("Выберите один JSON-файл");
+              }
             }}
           >
             <FileUp size={28} />
