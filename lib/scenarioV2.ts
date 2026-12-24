@@ -7,14 +7,18 @@ const question = z.object({
   notes: z.string().optional(),
 }).strict();
 
+const videoQuestion = question.extend({
+  videoMuted: z.boolean().optional().describe("Без звука во время вопроса, по умолчанию false"),
+  videoUnmuteOnAnswer: z.boolean().optional().describe("Перезапуск со звуком при ответе, действует только при videoMuted"),
+});
+const baseQuiz = z.object({ title, description: title }).strict();
+
 export const scenarioV2 = z.object({
   schemaVersion: z.literal("2.0"),
-  quiz: z.object({
-    title,
-    description: title,
-    category: z.enum(["photo", "music", "video"]),
-    questions: z.array(question).nonempty(),
-  }).strict(),
+  quiz: z.discriminatedUnion("category", [
+    baseQuiz.extend({ category: z.enum(["photo", "music"]), questions: z.array(question).nonempty() }),
+    baseQuiz.extend({ category: z.literal("video"), questions: z.array(videoQuestion).nonempty() }),
+  ]),
 }).strict().superRefine(({ quiz }, ctx) => {
   // JSON Schema cannot express uniqueness by just one property of each item.
   const orders = new Set<number>();

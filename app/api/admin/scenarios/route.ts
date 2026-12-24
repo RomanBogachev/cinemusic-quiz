@@ -81,11 +81,13 @@ export async function POST(request: Request) {
         published: false,
         questions: {
           createMany: {
-            data: quiz.questions.map(({ question, order, type, answer, ...metadata }) => ({
+            data: quiz.questions.map(({ question, order, type, answer, videoMuted, videoUnmuteOnAnswer, ...metadata }) => ({
               title: question,
               sortOrder: order,
               mediaType: type,
               answer: answer.correct,
+              videoMuted,
+              videoUnmuteOnAnswer,
               metadata,
             })),
           },

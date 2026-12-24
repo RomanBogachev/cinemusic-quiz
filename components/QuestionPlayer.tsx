@@ -24,6 +24,8 @@ export type PlayerQuestion = {
   audioTenPath: string | null;
   videoStart: number | null;
   videoEnd: number | null;
+  videoMuted?: boolean;
+  videoUnmuteOnAnswer?: boolean;
 };
 
 function shuffled<T>(items: T[]) {
@@ -55,14 +57,16 @@ export function QuestionPlayer({
   const [answer, setAnswer] = useState("");
   const [failed, setFailed] = useState(false);
   const ticket = useRef(0);
+  const revealing = useRef<number>();
   async function reveal() {
-    if (!current) return;
+    if (!current || revealing.current === ticket.current) return;
     const seq = ++ticket.current;
     setFailed(false);
     if (shown) {
       show(false);
       return;
     }
+    revealing.current = seq;
     try {
       const r = await fetch("/api/reveal", {
         method: "POST",
@@ -77,6 +81,8 @@ export function QuestionPlayer({
       }
     } catch {
       if (seq === ticket.current) setFailed(true);
+    } finally {
+      if (revealing.current === seq) revealing.current = undefined;
     }
   }
   const [mode, setMode] = useState(modes[0]);
@@ -263,6 +269,9 @@ export function QuestionPlayer({
                   src={current.mediaFilePath}
                   start={current.videoStart ?? 0}
                   end={current.videoEnd ?? 0}
+                  videoMuted={current.videoMuted}
+                  videoUnmuteOnAnswer={current.videoUnmuteOnAnswer}
+                  revealed={shown}
                 />
               )}
             </div>

@@ -9,7 +9,7 @@ import { MEDIA_TYPE_LABELS } from "@/lib/mediaTypes";
 import type { QuestionMediaType } from "@/lib/types";
 import type { ExistingAnswerCandidate } from "@/lib/adminAnswerCandidates";
 import { TopicForm } from "./TopicForm";
-import { QuestionForm } from "./QuestionForm";
+import { QuestionForm, type DraftPreview } from "./QuestionForm";
 import { DeleteButton } from "./DeleteButton";
 import { QuizStatus } from "./QuizStatus";
 import { Publication } from "./Publication";
@@ -38,6 +38,7 @@ type Props = {
 
 export function Workspace({ topic, quizTypes, rows, current, answers, valid, main, fill, filter }: Props) {
   const router = useRouter();
+  const [draftPreview, setDraftPreview] = useState<DraftPreview | null>(null);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -96,10 +97,15 @@ export function Workspace({ topic, quizTypes, rows, current, answers, valid, mai
           <h1>{topic.title}</h1>
         </div>
         <div className={styles.actions}>
-          <Link className="btn" href={base + "/preview" + (current ? "?q=" + current.id : "")}>
-            <Eye size={16} />
-            Предпросмотр
-          </Link>
+          {draftPreview ? (
+            <button type="button" className="btn" aria-haspopup="dialog" disabled={draftPreview.disabled} onClick={draftPreview.open}>
+              <Eye size={16} /> Предпросмотр
+            </button>
+          ) : (
+            <Link className="btn" href={base + "/preview" + (current ? "?q=" + current.id : "")}>
+              <Eye size={16} /> Предпросмотр
+            </Link>
+          )}
           <Publication id={topic.id} published={topic.published} />
         </div>
       </header>
@@ -219,6 +225,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, valid, mai
                   question={current}
                   existingAnswerCandidates={answers}
                   workspace={fill ? "fill" : "edit"}
+                  onDraftPreview={setDraftPreview}
                   onSaved={saved}
                   pending={pending}
                 />

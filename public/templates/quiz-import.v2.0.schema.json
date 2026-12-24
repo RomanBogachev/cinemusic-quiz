@@ -6,62 +6,127 @@
       "const": "2.0"
     },
     "quiz": {
-      "type": "object",
-      "properties": {
-        "title": {
-          "type": "string",
-          "minLength": 2,
-          "pattern": "\\S[\\s\\S]*\\S"
-        },
-        "description": {
-          "type": "string",
-          "minLength": 2,
-          "pattern": "\\S[\\s\\S]*\\S"
-        },
-        "category": {
-          "type": "string",
-          "enum": [
-            "photo",
-            "music",
-            "video"
-          ]
-        },
-        "questions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "order": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 2147483647,
-                "description": "Уникальный номер в пределах квиза"
-              },
-              "answer": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S"
-              },
-              "notes": {
-                "type": "string"
-              }
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 2,
+              "pattern": "\\S[\\s\\S]*\\S"
             },
-            "required": [
-              "order",
-              "answer"
-            ],
-            "additionalProperties": false
+            "description": {
+              "type": "string",
+              "minLength": 2,
+              "pattern": "\\S[\\s\\S]*\\S"
+            },
+            "category": {
+              "type": "string",
+              "enum": [
+                "photo",
+                "music"
+              ]
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "order": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Уникальный номер в пределах квиза"
+                  },
+                  "answer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order",
+                  "answer"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
           },
-          "minItems": 1
+          "required": [
+            "title",
+            "description",
+            "category",
+            "questions"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 2,
+              "pattern": "\\S[\\s\\S]*\\S"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 2,
+              "pattern": "\\S[\\s\\S]*\\S"
+            },
+            "category": {
+              "type": "string",
+              "const": "video"
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "order": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Уникальный номер в пределах квиза"
+                  },
+                  "answer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "videoMuted": {
+                    "type": "boolean",
+                    "description": "Без звука во время вопроса, по умолчанию false"
+                  },
+                  "videoUnmuteOnAnswer": {
+                    "type": "boolean",
+                    "description": "Перезапуск со звуком при ответе, действует только при videoMuted"
+                  }
+                },
+                "required": [
+                  "order",
+                  "answer"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "title",
+            "description",
+            "category",
+            "questions"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "title",
-        "description",
-        "category",
-        "questions"
-      ],
-      "additionalProperties": false
+      ]
     }
   },
   "required": [

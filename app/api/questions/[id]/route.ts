@@ -57,15 +57,17 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     nextTopic.id === existingQuestion.topicCardId &&
     (!body.mediaType || body.mediaType === existingQuestion.mediaType);
 
+  const targetType = existingQuestion.mediaType === "text"
+    ? "text"
+    : keepsLegacyMismatch
+      ? existingQuestion.mediaType
+      : nextExpectedMediaType;
   const parsed = questionUpdateSchema.safeParse({
     ...(existingQuestion.mediaType === "text" && { title: existingQuestion.title }),
+    videoMuted: targetType === "video" && existingQuestion.videoMuted,
+    videoUnmuteOnAnswer: targetType === "video" && existingQuestion.videoUnmuteOnAnswer,
     ...body,
-    mediaType:
-      existingQuestion.mediaType === "text"
-        ? "text"
-        : keepsLegacyMismatch
-          ? existingQuestion.mediaType
-          : nextExpectedMediaType,
+    mediaType: targetType,
   });
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Некорректные данные" }, { status: 400 });

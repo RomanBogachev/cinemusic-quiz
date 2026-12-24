@@ -3,9 +3,9 @@
   "quiz": {
     "title": "Название квиза",
     "description": "Краткое описание темы",
-    "category": "photo",
+    "category": "video",
     "questions": [
-      { "order": 1, "answer": "Правильный ответ", "notes": "Заметки для редактора" }
+      { "order": 1, "answer": "Правильный ответ", "notes": "Заметки для редактора", "videoMuted": false, "videoUnmuteOnAnswer": false }
     ]
   }
 }

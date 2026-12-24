@@ -2,6 +2,7 @@ import { editorSource } from "@/lib/sourceFiles";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdminLayout } from "@/components/AdminLayout";
+import { VideoPreview } from "@/app/admin/_components/VideoPreview";
 import { SegmentPlayer } from "@/components/SegmentPlayer";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -62,7 +63,14 @@ export default async function QuizPreview({
               segments={{ 1: q.audioOnePath, 3: q.audioThreePath, 5: q.audioFivePath, 10: q.audioTenPath }}
             />
           ) : (
-            <SegmentPlayer src={q.mediaFilePath!} start={q.videoStart ?? 0} end={q.videoEnd ?? 0} />
+            <VideoPreview
+              src={q.mediaFilePath!}
+              start={q.videoStart ?? 0}
+              end={q.videoEnd ?? 0}
+              videoMuted={q.videoMuted}
+              videoUnmuteOnAnswer={q.videoUnmuteOnAnswer}
+              answer={q.answer}
+            />
           ))
         )}
         {q?.mediaType === "audio" && q.mediaFilePath && sourceAvailable(q.mediaFilePath) && (
@@ -71,7 +79,7 @@ export default async function QuizPreview({
             <audio src={editorSource(q.mediaFilePath)} controls preload="none" className="mx-auto mt-3 w-full max-w-xl" />
           </details>
         )}
-        {q && (
+        {q && (q.mediaType !== "video" || error) && (
           <details>
             <summary className="cursor-pointer text-[var(--studio-gold)]">Показать ответ</summary>
             <p className="mt-3 text-xl">{q.answer}</p>

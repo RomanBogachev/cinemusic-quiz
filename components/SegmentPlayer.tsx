@@ -1,11 +1,18 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pause, Play, Square, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useVolume } from "./useQuiz";
 
 type Duration = 1 | 3 | 5 | 10;
 export type AudioProps = { src: string; start: number; segments?: Partial<Record<Duration, string | null>> };
-export type VideoProps = { src: string; start: number; end: number };
+export type VideoProps = {
+  src: string;
+  start: number;
+  end: number;
+  videoMuted?: boolean;
+  videoUnmuteOnAnswer?: boolean;
+  revealed?: boolean;
+};
 
 export function SegmentPlayer(props: AudioProps | VideoProps) {
   const video = "end" in props;
@@ -23,11 +30,35 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
   const end = video ? props.end : start + duration;
   const length = end - start;
   const request = useRef(0);
-  useEffect(() => {
+  const answerPlayback = !!(video && props.videoMuted && props.videoUnmuteOnAnswer && props.revealed);
+  const locked = !!(video && props.videoMuted && !answerPlayback);
+  const muted = locked || volume.muted;
+  const wasAnswer = useRef(false);
+
+  function startPlayback(media: HTMLMediaElement) {
+    const id = ++request.current;
+    message("Загрузка…");
+    void media.play().catch(() => {
+      if (request.current !== id) return;
+      play(false);
+      message("Не удалось запустить. Повторите попытку");
+    });
+  }
+
+  useLayoutEffect(() => {
     const media = ref.current!;
+    // Restart only on reveal, never on a volume change or a re-render.
+    const restart = answerPlayback && !wasAnswer.current;
+    wasAnswer.current = answerPlayback;
+    if (restart) {
+      media.pause();
+      media.currentTime = start;
+      update(0);
+    }
     media.volume = volume.level;
-    media.muted = volume.muted;
-  }, [volume.level, volume.muted]);
+    media.muted = muted;
+    if (restart && end > start) startPlayback(media);
+  }, [answerPlayback, muted, volume.level, start, end]);
   useEffect(() => {
     const media = ref.current!;
     const pending = request;
@@ -78,7 +109,6 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
   }
   function run(restart: boolean, d: Duration = duration) {
     const media = ref.current!;
-    const id = ++request.current;
     const clip = !video && props.segments?.[d];
     const url = video ? props.src + "#t=" + start + "," + end : clip || props.src;
     const from = clip ? 0 : props.start;
@@ -100,10 +130,8 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
       media.currentTime = from;
       update(0);
     }
-    message("Загрузка…");
-    void media.play().catch(() => {
-      if (request.current === id) message("Не удалось запустить. Повторите попытку");
-    });
+    media.muted = muted;
+    startPlayback(media);
   }
   useEffect(() => {
     if (!playing) return;
@@ -183,8 +211,8 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
           <Square />
         </button>
       )}
-      <button data-key="KeyM" aria-label="Без звука" aria-pressed={volume.muted} onClick={volume.toggle}>
-        {volume.muted ? <VolumeX /> : <Volume2 />}
+      <button data-key="KeyM" aria-label="Без звука" disabled={locked} aria-pressed={muted} onClick={volume.toggle}>
+        {muted ? <VolumeX /> : <Volume2 />}
       </button>
       <input
         type="range"
@@ -192,6 +220,7 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
         max="1"
         step=".01"
         aria-label="Громкость"
+        disabled={locked}
         value={volume.level}
         onChange={(e) => volume.change(Number(e.target.value))}
       />
@@ -203,6 +232,9 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
       <>
         <video
           {...events}
+          onVolumeChange={(e) => {
+            if (locked && !e.currentTarget.muted) e.currentTarget.muted = true;
+          }}
           playsInline
           disablePictureInPicture
           preload="auto"

@@ -23,12 +23,17 @@ const questionBaseSchema = z.object({
   audioThreePath: z.string().trim().optional().nullable(),
   audioFivePath: z.string().trim().optional().nullable(),
   audioTenPath: z.string().trim().optional().nullable(),
+  videoMuted: z.boolean().default(false),
+  videoUnmuteOnAnswer: z.boolean().default(false),
   videoStart: z.coerce.number().min(0).optional().nullable(),
   videoEnd: z.coerce.number().min(0).optional().nullable(),
   sortOrder: z.coerce.number().int().min(0).optional(),
 });
 
-function refineQuestionTiming(value: Partial<z.infer<typeof questionBaseSchema>>, ctx: z.RefinementCtx) {
+function refineQuestion(value: Partial<z.infer<typeof questionBaseSchema>>, ctx: z.RefinementCtx) {
+  if (value.mediaType && value.mediaType !== "video" && (value.videoMuted || value.videoUnmuteOnAnswer)) {
+    ctx.addIssue({ code: "custom", path: ["videoMuted"], message: "Настройки звука доступны только для видеовопросов" });
+  }
   if (value.mediaType === "text" && !value.title?.trim()) ctx.addIssue({ code: "custom", message: "Введите вопрос" });
   if (!value.mediaFilePath) return;
   if (value.mediaType === "audio" && value.audioStart == null) {
@@ -50,13 +55,15 @@ function refineQuestionTiming(value: Partial<z.infer<typeof questionBaseSchema>>
   }
 }
 
-export const questionSchema = questionBaseSchema.superRefine((value, ctx) => {
-  refineQuestionTiming(value, ctx);
-});
+function normalizeVideoSound<T extends Partial<z.infer<typeof questionBaseSchema>>>(value: T) {
+  return value.videoMuted === false
+    ? { ...value, videoUnmuteOnAnswer: false }
+    : value;
+}
 
-export const questionUpdateSchema = questionBaseSchema.partial().superRefine((value, ctx) => {
-  refineQuestionTiming(value, ctx);
-});
+export const questionSchema = questionBaseSchema.superRefine(refineQuestion).transform(normalizeVideoSound);
+
+export const questionUpdateSchema = questionBaseSchema.partial().superRefine(refineQuestion).transform(normalizeVideoSound);
 
 export const uploadKindSchema = z.enum(["image", "audio", "video", "cover"]);
 

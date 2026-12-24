@@ -1,0 +1,3 @@
+ALTER TABLE "Question"
+  ADD COLUMN "videoMuted" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "videoUnmuteOnAnswer" BOOLEAN NOT NULL DEFAULT false;

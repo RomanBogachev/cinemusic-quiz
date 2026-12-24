@@ -38,6 +38,8 @@ export default async function TopicPage({ params }: { params: { id: string } }) 
           audioTenPath: true,
           videoStart: true,
           videoEnd: true,
+          videoMuted: true,
+          videoUnmuteOnAnswer: true,
         },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       },

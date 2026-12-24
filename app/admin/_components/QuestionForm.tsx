@@ -7,6 +7,8 @@ import { LoaderCircle, Save } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { VideoPreview } from "./VideoPreview";
+import { StudioDialog } from "@/components/StudioDialog";
 import { AudioWaveformEditor } from "@/components/AudioWaveformEditor";
 import { MediaUploadField } from "@/components/MediaUploadField";
 import { VideoTrimmer } from "@/components/admin/video/VideoTrimmer";
@@ -27,7 +29,10 @@ type TopicWithQuizType = {
   };
 };
 
+export type DraftPreview = { open: () => void; disabled: boolean };
+
 type QuestionFormProps = {
+  onDraftPreview?: (preview: DraftPreview | null) => void;
   topics: TopicWithQuizType[];
   question?: Question;
   initialTopicId?: string;
@@ -54,6 +59,7 @@ export function QuestionForm({
   lockedTopicId,
   existingAnswerCandidates = [],
   onSaved,
+  onDraftPreview,
   workspace,
   pending,
 }: QuestionFormProps) {
@@ -104,6 +110,12 @@ export function QuestionForm({
     loading: false,
     error: null,
   });
+  const [videoMuted, setVideoMuted] = useState(question?.videoMuted ?? false);
+  const [videoUnmuteOnAnswer, setVideoUnmuteOnAnswer] = useState(question?.videoUnmuteOnAnswer ?? false);
+  const soundHint = useId();
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const timeline = useRef<HTMLDivElement>(null);
+  const initialRange = useRef<{ start: number; end: number }>();
   const [videoStart, setVideoStart] = useState(question?.videoStart?.toString() ?? "0");
   const [videoEnd, setVideoEnd] = useState(question?.videoEnd?.toString() ?? "10");
   const [sortOrder] = useState(question?.sortOrder?.toString() ?? "0");
@@ -163,6 +175,20 @@ export function QuestionForm({
     setVideoReady(mediaType !== "video" || !mediaFilePath);
   }, [localPreviewSrc, mediaType, mediaFilePath]);
 
+  const hasVideo = mediaType === "video" && !!mediaFilePath;
+  const previewDisabled = !videoReady || uploadState.loading || loading || !!pending;
+  function openPreview() {
+    timeline.current?.querySelectorAll("video").forEach((video) => video.pause());
+    setPreviewOpen(true);
+  }
+
+  // Keep the workspace's single preview entry point without navigating away from a draft.
+  useEffect(() => {
+    if (!onDraftPreview || !hasVideo || !changed) return;
+    onDraftPreview({ open: openPreview, disabled: previewDisabled });
+    return () => onDraftPreview(null);
+  }, [onDraftPreview, hasVideo, changed, previewDisabled]);
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (mediaType === "video" && mediaFilePath && !videoReady) {
@@ -183,6 +209,11 @@ export function QuestionForm({
       setError(tooLate ? "Выберите начало не менее чем за 10 секунд до конца." : "Дождитесь загрузки таймлайна.");
       return;
     }
+    // Metadata loading rounds the timeline to milliseconds. Keep exact stored bounds
+    // when the user has not moved the handles, avoiding an unnecessary video trim.
+    const preserveRange = hasVideo && mediaFilePath === question?.mediaFilePath &&
+      question.videoStart != null && question.videoEnd != null &&
+      Number(videoStart) === initialRange.current?.start && Number(videoEnd) === initialRange.current?.end;
     const advance = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "next";
     if (advance && mediaType !== "text" && !mediaFilePath && !clipsOnly) {
       setError("Добавьте файл или пропустите вопрос.");
@@ -206,8 +237,9 @@ export function QuestionForm({
           sortOrder,
           audioStart: isAudio ? (missingSource ? question?.audioStart : Number(audioStart)) : null,
           audioEnd: isAudio ? undefined : null,
-          videoStart: mediaType === "video" ? videoStart : null,
-          videoEnd: mediaType === "video" ? videoEnd : null,
+          videoStart: preserveRange ? question.videoStart : mediaType === "video" ? videoStart : null,
+          videoEnd: preserveRange ? question.videoEnd : mediaType === "video" ? videoEnd : null,
+          ...(mediaType === "video" && { videoMuted, videoUnmuteOnAnswer }),
         }),
       });
       const payload = (await response.json()) as { id?: string; topicCardId?: string; error?: string; ready?: boolean };
@@ -428,6 +460,43 @@ export function QuestionForm({
                 </p>
               )}
 
+              {mediaType === "video" && (
+                <div className="grid gap-2 text-sm">
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--studio-gold)]"
+                      checked={videoMuted}
+                      onChange={(event) => {
+                        setVideoMuted(event.target.checked);
+                        if (!event.target.checked) setVideoUnmuteOnAnswer(false);
+                      }}
+                    />
+                    Воспроизводить видео без звука
+                  </label>
+                  <div className={videoMuted ? "ml-6" : "ml-6 text-muted"}>
+                    <label className="flex items-start gap-2">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--studio-gold)]"
+                        checked={videoUnmuteOnAnswer}
+                        disabled={!videoMuted}
+                        aria-describedby={soundHint}
+                        onChange={(event) => setVideoUnmuteOnAnswer(event.target.checked)}
+                      />
+                      Включать звук при показе ответа
+                    </label>
+                    <p id={soundHint} className="ml-6 mt-1 text-xs leading-5 text-muted">
+                      При раскрытии ответа видео автоматически воспроизводится с начала со звуком
+                    </p>
+                  </div>
+                  {!onDraftPreview && hasVideo && (
+                    <button className="btn" type="button" aria-haspopup="dialog" disabled={previewDisabled} onClick={openPreview}>
+                      Предпросмотр
+                    </button>
+                  )}
+                </div>
+              )}
               {mediaType === "video" && !mediaFilePath && (
                 <div className="rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-xs leading-5 text-muted">
                   Загрузите mp4-файл, чтобы открыть таймлайн и выбрать фрагмент для проигрывания в квизе.
@@ -479,14 +548,15 @@ export function QuestionForm({
           </div>
         )}
 
-        {mediaType === "video" && mediaFilePath && (
-          <div data-timeline className="mt-6 min-w-0">
+        {hasVideo && (
+          <div ref={timeline} data-timeline className="mt-6 min-w-0">
             <VideoTrimmer
               src={localPreviewSrc ?? mediaFilePath}
               initialStart={Number(videoStart)}
               initialEnd={Number(videoEnd)}
               onReadyChange={setVideoReady}
               onChange={({ start, end }) => {
+                if (mediaFilePath === question?.mediaFilePath) initialRange.current ??= { start, end };
                 setVideoStart(start.toString());
                 setVideoEnd(end.toString());
               }}
@@ -520,6 +590,22 @@ export function QuestionForm({
           )}
         </div>
       </fieldset>
+      {previewOpen && hasVideo && (
+        <StudioDialog
+          title="Предпросмотр"
+          onClose={() => setPreviewOpen(false)}
+          footer={<button className="btn" type="button" onClick={() => setPreviewOpen(false)}>К вопросу</button>}
+        >
+          <VideoPreview
+            src={localPreviewSrc ?? mediaFilePath}
+            start={Number(videoStart)}
+            end={Number(videoEnd)}
+            videoMuted={videoMuted}
+            videoUnmuteOnAnswer={videoUnmuteOnAnswer}
+            answer={answer}
+          />
+        </StudioDialog>
+      )}
     </form>
   );
 }

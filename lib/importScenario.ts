@@ -8,12 +8,15 @@ import type { ScenarioV2 } from "./scenarioV2";
 export function importQuiz(document: Scenario | ScenarioV2) {
   const { title, description, category } = document.quiz;
   const questions = document.schemaVersion === "2.0"
-    ? document.quiz.questions.map(({ order, answer, notes }) => ({
+    ? document.quiz.questions.map(({ order, answer, notes, ...sound }) => ({
         order, type: getMediaTypeFromQuizType(category), question: undefined,
         answer: { correct: answer }, notes: notes ?? "",
+        videoMuted: "videoMuted" in sound && sound.videoMuted === true,
+        videoUnmuteOnAnswer: "videoMuted" in sound && sound.videoMuted === true && sound.videoUnmuteOnAnswer === true,
       }))
     : document.quiz.questions.map(({ order, answer, question, type, ...metadata }) => ({
         ...metadata, order, answer, question, type, notes: contentNotes(metadata),
+        videoMuted: false, videoUnmuteOnAnswer: false,
       }));
   return {
     title, description, category,

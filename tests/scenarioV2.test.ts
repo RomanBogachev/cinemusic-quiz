@@ -13,7 +13,7 @@ import schema from "../public/templates/quiz-import.v2.0.schema.json";
 
 test("v2 published schema, template and all three examples match the import contract", () => {
   assert.deepEqual(zodToJsonSchema(scenarioV2, { $refStrategy: "none" }), schema);
-  for (const [file, type] of [[template, "image"], [photo, "image"], [music, "audio"], [video, "video"]] as const) {
+  for (const [file, type] of [[template, "video"], [photo, "image"], [music, "audio"], [video, "video"]] as const) {
     const data = scenarioV2.parse(file);
     const quiz = importQuiz(data);
     assert.equal(quiz.questions.length, file.quiz.questions.length);
@@ -65,4 +65,25 @@ test("v1 preserves original metadata, prompts, text questions and external ID al
   assert.equal(text.type, "text");
   assert.equal(text.question, legacy.quiz.questions[1].question);
   assert.equal(scenario.safeParse({ ...legacy, quiz: { ...legacy.quiz, category: "music" } }).success, false);
+});
+
+test("video sound defaults, normalization and category restrictions", () => {
+  const file = (flags: object, category = "video") => ({
+    ...video, quiz: { ...video.quiz, category, questions: [{ order: 1, answer: "Demo", ...flags }] },
+  });
+  const sound = (flags: object) => {
+    const [q] = importQuiz(scenarioV2.parse(file(flags))).questions;
+    return [q.videoMuted, q.videoUnmuteOnAnswer];
+  };
+  assert.deepEqual(sound({}), [false, false]);
+  assert.deepEqual(sound({ videoUnmuteOnAnswer: true }), [false, false]);
+  assert.deepEqual(sound({ videoMuted: false, videoUnmuteOnAnswer: true }), [false, false]);
+  assert.deepEqual(sound({ videoMuted: true }), [true, false]);
+  assert.deepEqual(sound({ videoMuted: true, videoUnmuteOnAnswer: true }), [true, true]);
+  for (const key of ["videoMuted", "videoUnmuteOnAnswer"]) {
+    for (const category of ["photo", "music"])
+      assert.equal(scenarioV2.safeParse(file({ [key]: true }, category)).success, false);
+    for (const invalid of [1, null, "true"])
+      assert.equal(scenarioV2.safeParse(file({ [key]: invalid })).success, false);
+  }
 });

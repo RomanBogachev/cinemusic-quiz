@@ -5,8 +5,8 @@
     "description": "Определите действие по движению рук.",
     "category": "video",
     "questions": [
-      { "order": 1, "answer": "Замешивание теста", "notes": "Короткое видео с видом сверху, без титров." },
-      { "order": 2, "answer": "Нарезка овощей" }
+      { "order": 1, "answer": "Замешивание теста", "notes": "Короткое видео с видом сверху, без титров.", "videoMuted": true, "videoUnmuteOnAnswer": true },
+      { "order": 2, "answer": "Нарезка овощей", "videoMuted": true }
     ]
   }
 }
