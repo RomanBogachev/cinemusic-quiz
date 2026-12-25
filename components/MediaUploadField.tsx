@@ -104,9 +104,9 @@ export function MediaUploadField({ kind, value, onChange, onLocalPreviewChange, 
   return (
     <div className="min-w-0">
       {kind === "cover" && (localPreview || value) && (
-        <div className="mb-3 overflow-hidden rounded-3xl border border-black/[0.06] bg-black/[0.04] shadow-soft">
+        <div className="mx-auto mb-3 max-w-xs overflow-hidden rounded-3xl border border-black/[0.06] bg-black/[0.04] shadow-soft">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={localPreview ?? value ?? ""} alt="" className="aspect-video w-full object-cover" />
+          <img src={localPreview ?? value ?? ""} alt="" className="aspect-square w-full object-contain" />
         </div>
       )}
       <button

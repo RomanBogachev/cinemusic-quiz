@@ -154,9 +154,9 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
                   >
                     {topic.coverImage ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={topic.coverImage} alt="" className="h-16 w-28 shrink-0 rounded-2xl object-cover shadow-soft" />
+                      <img src={topic.coverImage} alt="" className="h-16 w-16 shrink-0 rounded-2xl object-contain shadow-soft" />
                     ) : (
-                      <div className={`h-16 w-28 shrink-0 rounded-2xl border ${getCategoryBadgeClassName(topic.quizType.type)}`} />
+                      <div className={`h-16 w-16 shrink-0 rounded-2xl border ${getCategoryBadgeClassName(topic.quizType.type)}`} />
                     )}
                     <div className="min-w-0">
                       <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${getCategoryBadgeClassName(topic.quizType.type)}`}>

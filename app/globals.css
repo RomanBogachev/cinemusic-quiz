@@ -515,19 +515,31 @@ body:has(.quiz-shell, .game)::before {
   font-size: clamp(1rem, 2.7vmin, 4rem);
   color: var(--muted);
 }
+.poster > img,
+.poster > span {
+  width: 100%;
+  aspect-ratio: 1;
+  flex: none;
+  object-fit: contain;
+}
+.poster > span {
+  display: grid;
+  place-items: center;
+}
 .poster > div {
+  grid-template-rows: 1fr auto;
   gap: 0.4em;
   padding: 0.9em;
 }
 .poster h2 {
+  overflow-wrap: anywhere;
   font-size: 1.1em;
   letter-spacing: normal;
 }
 .poster p {
   font-size: 0.85em;
 }
-.poster > svg {
-  margin: 2em auto;
+.poster > span svg {
   width: 35%;
   height: auto;
 }

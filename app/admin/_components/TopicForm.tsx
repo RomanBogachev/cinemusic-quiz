@@ -134,7 +134,7 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
             />
           </div>
           <p className="text-xs leading-5 text-muted">
-            Обложка будет сохранена в формате 16:9 и красиво отобразится в сетке тем.
+            Квадратная обложка 1:1. При загрузке выберите область для карточки квиза.
           </p>
         </div>
       </div>

@@ -4,18 +4,15 @@ import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
 import { StudioDialog } from "@/components/StudioDialog";
-import { getCroppedImage } from "@/lib/getCroppedImage";
+import { COVER_SIZE, getCroppedImage } from "@/lib/getCroppedImage";
 
 type CoverImageCropperProps = {
   imageSrc: string;
-  aspect?: number;
-  outputWidth?: number;
-  outputHeight?: number;
   onCancel: () => void;
   onApply: (file: File, previewUrl: string) => void;
 };
 
-export function CoverImageCropper({ imageSrc, aspect = 16 / 9, outputWidth = 1280, outputHeight = 720, onCancel, onApply }: CoverImageCropperProps) {
+export function CoverImageCropper({ imageSrc, onCancel, onApply }: CoverImageCropperProps) {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
@@ -39,7 +36,7 @@ export function CoverImageCropper({ imageSrc, aspect = 16 / 9, outputWidth = 128
     let active = true;
     let nextPreviewUrl: string | null = null;
     const timer = window.setTimeout(() => {
-      void getCroppedImage(imageSrc, croppedAreaPixels, outputWidth, outputHeight)
+      void getCroppedImage(imageSrc, croppedAreaPixels)
         .then((blob) => {
           if (!active) return;
           nextPreviewUrl = URL.createObjectURL(blob);
@@ -58,7 +55,7 @@ export function CoverImageCropper({ imageSrc, aspect = 16 / 9, outputWidth = 128
       window.clearTimeout(timer);
       if (nextPreviewUrl) URL.revokeObjectURL(nextPreviewUrl);
     };
-  }, [croppedAreaPixels, imageSrc, outputHeight, outputWidth]);
+  }, [croppedAreaPixels, imageSrc]);
 
   useEffect(() => {
     return () => {
@@ -74,7 +71,7 @@ export function CoverImageCropper({ imageSrc, aspect = 16 / 9, outputWidth = 128
     setProcessing(true);
     setError(null);
     try {
-      const blob = await getCroppedImage(imageSrc, croppedAreaPixels, outputWidth, outputHeight);
+      const blob = await getCroppedImage(imageSrc, croppedAreaPixels);
       const file = new File([blob], `cover-${Date.now()}.jpg`, { type: "image/jpeg" });
       const finalPreviewUrl = URL.createObjectURL(blob);
       onApply(file, finalPreviewUrl);
@@ -114,12 +111,12 @@ export function CoverImageCropper({ imageSrc, aspect = 16 / 9, outputWidth = 128
     >
       <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_26%]">
         <div className="min-w-0">
-          <div className="cover-cropper relative h-[clamp(180px,40dvh,60vw)] overflow-hidden rounded-xl bg-black md:h-[clamp(220px,calc(92dvh-256px),min(49vw,760px))]">
+          <div className="cover-cropper relative mx-auto aspect-square w-full max-w-[clamp(200px,calc(92dvh-256px),760px)] overflow-hidden rounded-xl bg-black">
             <Cropper
               image={imageSrc}
               crop={crop}
               zoom={zoom}
-              aspect={aspect}
+              aspect={1}
               minZoom={1}
               maxZoom={3}
               objectFit="cover"
@@ -157,13 +154,13 @@ export function CoverImageCropper({ imageSrc, aspect = 16 / 9, outputWidth = 128
 
         <aside className="min-w-0 text-sm">
           <h3 className="font-semibold">Предпросмотр обложки</h3>
-          <div className="mt-3 overflow-hidden rounded-xl border border-[var(--studio-line)] bg-black/30" style={{ aspectRatio: aspect }}>
+          <div className="mt-3 mx-auto aspect-square w-full max-w-xs overflow-hidden rounded-xl bg-black/30">
             {previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={previewUrl} alt="Обложка после кадрирования" className="h-full w-full object-contain" />
             ) : null}
           </div>
-          <p className="mt-3 text-[var(--studio-gold)]">JPEG · {outputWidth} × {outputHeight} px</p>
+          <p className="mt-3 text-[var(--studio-gold)]">JPEG · {COVER_SIZE} × {COVER_SIZE} px</p>
           <p className="mt-2 leading-5 text-[var(--studio-muted)]">Перетащите изображение и настройте масштаб. На карточке останется область внутри рамки.</p>
           {error && <p role="alert" className="mt-3 text-rose-300">{error}</p>}
         </aside>

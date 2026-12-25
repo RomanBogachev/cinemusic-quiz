@@ -9,7 +9,9 @@ function loadImage(src: string) {
   });
 }
 
-export async function getCroppedImage(imageSrc: string, pixelCrop: Area, outputWidth = 1280, outputHeight = 720): Promise<Blob> {
+export const COVER_SIZE = 1280;
+
+export async function getCroppedImage(imageSrc: string, pixelCrop: Area): Promise<Blob> {
   const image = await loadImage(imageSrc);
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
@@ -18,10 +20,10 @@ export async function getCroppedImage(imageSrc: string, pixelCrop: Area, outputW
     throw new Error("Canvas не поддерживается браузером");
   }
 
-  canvas.width = outputWidth;
-  canvas.height = outputHeight;
+  canvas.width = COVER_SIZE;
+  canvas.height = COVER_SIZE;
   context.imageSmoothingQuality = "high";
-  context.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, outputWidth, outputHeight);
+  context.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, COVER_SIZE, COVER_SIZE);
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

@@ -18,7 +18,7 @@ export function TopicCard({ id, title, coverImage, questionCount }: TopicCardPro
         // eslint-disable-next-line @next/next/no-img-element
         <img src={coverImage} alt="" loading="lazy" />
       ) : (
-        <Clapperboard aria-hidden="true" />
+        <span aria-hidden="true"><Clapperboard /></span>
       )}
       <div>
         <h2>{title}</h2>
