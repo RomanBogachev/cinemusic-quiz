@@ -21,7 +21,7 @@ export default async function NewQuestionTopicPickerPage() {
       <div className="mb-5">
         <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-foreground">Добавить новый вопрос</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          Выберите квиз. Категория определяет тип медиа.
+          Выберите квиз. Категория определяет тип вопроса.
         </p>
       </div>
 

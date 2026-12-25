@@ -1,3 +1,4 @@
+import { descriptionProblem } from "./description";
 import { editorial } from "./scenario";
 import { z } from "zod";
 
@@ -65,6 +66,20 @@ export const questionSchema = questionBaseSchema.superRefine(refineQuestion).tra
 
 export const questionUpdateSchema = questionBaseSchema.partial().superRefine(refineQuestion).transform(normalizeVideoSound);
 
+// Only the description category uses the new limit. Older text questions in
+// media quizzes retain their original validation and can still be edited.
+const descriptionFields = questionBaseSchema.extend({
+  title: z.string().superRefine((title, ctx) => {
+    const message = descriptionProblem(title);
+    if (message) ctx.addIssue({ code: "custom", message });
+  }),
+  mediaType: z.literal("text"),
+  mediaFilePath: z.null().default(null),
+});
+
+export const descriptionQuestionSchema = descriptionFields.superRefine(refineQuestion);
+export const descriptionUpdateSchema = descriptionFields.partial().superRefine(refineQuestion);
+
 export const uploadKindSchema = z.enum(["image", "audio", "video", "cover"]);
 
-export const quizKindSchema = z.enum(["photo", "music", "video"]);
+export const quizKindSchema = z.enum(["photo", "music", "video", "description"]);

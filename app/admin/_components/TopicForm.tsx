@@ -6,7 +6,7 @@ import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MediaUploadField } from "@/components/MediaUploadField";
-import { getCategoryBadgeClassName, getCategoryCardClassName, getCategoryDisplayName } from "@/lib/categories";
+import { CATEGORY_META, getCategoryBadgeClassName, getCategoryCardClassName, getCategoryDisplayName } from "@/lib/categories";
 
 type TopicFormProps = {
   quizTypes: QuizType[];
@@ -20,7 +20,8 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
   const isEditing = Boolean(topic);
   const [title, setTitle] = useState(topic?.title ?? "");
   const [description, setDescription] = useState(topic?.description ?? "");
-  const [quizTypeId, setQuizTypeId] = useState(topic?.quizTypeId ?? quizTypes[0]?.id ?? "");
+  const categories = CATEGORY_META.flatMap((meta) => quizTypes.filter((type) => type.type === meta.type));
+  const [quizTypeId, setQuizTypeId] = useState(topic?.quizTypeId ?? categories[0]?.id ?? "");
   const [coverImage, setCoverImage] = useState(topic?.coverImage ?? "");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -94,7 +95,7 @@ export function TopicForm({ quizTypes, topic }: TopicFormProps) {
                 onChange={(event) => setQuizTypeId(event.target.value)}
                 required
               >
-                {quizTypes.map((item) => (
+                {categories.map((item) => (
                   <option key={item.id} value={item.id}>
                     {getCategoryDisplayName(item.type)}
                   </option>

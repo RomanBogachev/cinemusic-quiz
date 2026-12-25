@@ -79,7 +79,7 @@ export function Publication({ id, published }: { id: string; published: boolean 
               {report.title} · Готово {report.ready} / {report.total}
             </p>
             {!report.issues.length && !report.order.length && (
-              <p className="text-emerald-300">Проверка пройдена. Сверьте ответы и фрагменты в предпросмотре.</p>
+              <p className="text-emerald-300">Проверка пройдена. Сверьте вопросы и ответы в предпросмотре.</p>
             )}
             <div className="max-h-[36vh] overflow-auto">
               {report.issues.map((issue, i) => (

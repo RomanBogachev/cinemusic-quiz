@@ -43,10 +43,10 @@ export async function getAdminCatalog() {
       const type = getMediaTypeFromQuizType(category);
       const total = questions.length;
       const complete = questions.filter(
-        (q) => (q.mediaType === "text" || q.mediaType === type) && ready(q),
+        (q) => (q.mediaType === "text" || q.mediaType === type) && ready(q, category),
       ).length;
       const missing = questions.filter(
-        (q) => q.mediaType !== "text" && !q.mediaFilePath && !ready(q),
+        (q) => q.mediaType !== "text" && !q.mediaFilePath && !ready(q, category),
       ).length;
       const ordered = questions.every(
         (q, i) =>

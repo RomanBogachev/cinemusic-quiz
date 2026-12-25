@@ -1,13 +1,16 @@
 import type { QuestionMediaType, QuizTypeSlug } from "@/lib/types";
 
 export const MEDIA_TYPE_LABELS: Record<QuestionMediaType, string> = {
-  text:"Текст", image: "Фото",
+  text: "Описание",
+  image: "Фото",
   audio: "Аудио",
   video: "Видео"
 };
 
 export function getMediaTypeFromQuizType(quizType: string): QuestionMediaType {
   switch (quizType as QuizTypeSlug | string) {
+    case "description":
+      return "text";
     case "photo":
     case "image":
     case "guess_photo":

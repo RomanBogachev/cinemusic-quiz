@@ -2,6 +2,7 @@ import { editorSource } from "@/lib/sourceFiles";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdminLayout } from "@/components/AdminLayout";
+import { DescriptionPreview } from "@/components/DescriptionPreview";
 import { VideoPreview } from "@/app/admin/_components/VideoPreview";
 import { SegmentPlayer } from "@/components/SegmentPlayer";
 import { isAdminAuthenticated } from "@/lib/auth";
@@ -20,6 +21,7 @@ export default async function QuizPreview({
     where: { id: params.id },
     select: {
       title: true,
+      quizType: { select: { type: true } },
       questions: { select: { id: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }] },
     },
   });
@@ -33,7 +35,8 @@ export default async function QuizPreview({
     ? await prisma.question.findUnique({ where: { id: ids[index].id, topicCardId: params.id } })
     : null;
   const base = "/admin/topics/" + params.id;
-  const error = q ? problem(q) : "Добавьте первый вопрос";
+  const description = topic.quizType.type === "description";
+  const error = q ? problem(q, topic.quizType.type) : "Добавьте первый вопрос";
   return (
     <AdminLayout>
       <header className="studio-heading">
@@ -48,9 +51,11 @@ export default async function QuizPreview({
         </Link>
       </header>
       <section key={q?.id} className="panel studio-preview space-y-4 p-5 text-center">
-        {q?.mediaType === "text" && q.title && <h2 className="text-xl">{q.title}</h2>}
+        {!description && q?.mediaType === "text" && q.title && <h2 className="text-xl">{q.title}</h2>}
         {error ? (
           <p role="status">{error}</p>
+        ) : description && q ? (
+          <DescriptionPreview description={q.title ?? ""} answer={q.answer} />
         ) : (
           q && (q.mediaFilePath || q.mediaType === "audio") &&
           (q.mediaType === "image" ? (
@@ -79,7 +84,7 @@ export default async function QuizPreview({
             <audio src={editorSource(q.mediaFilePath)} controls preload="none" className="mx-auto mt-3 w-full max-w-xl" />
           </details>
         )}
-        {q && (q.mediaType !== "video" || error) && (
+        {q && ((!description && q.mediaType !== "video") || error) && (
           <details>
             <summary className="cursor-pointer text-[var(--studio-gold)]">Показать ответ</summary>
             <p className="mt-3 text-xl">{q.answer}</p>

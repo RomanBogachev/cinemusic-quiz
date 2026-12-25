@@ -1,5 +1,6 @@
 "use client";
 
+import { DescriptionStage } from "./DescriptionStage";
 import { Deco } from "./Deco";
 import Link from "next/link";
 import { read, save, useQuizResources } from "./useQuiz";
@@ -93,6 +94,7 @@ export function QuestionPlayer({
   const timer = useRef<number>();
   const key = "topic:" + topicId;
   const current = items[index];
+  const description = category === "description";
   useQuizResources(!!current, items[index + 1]);
   useEffect(() => {
     const { order, position } = restoreQuiz(questions, read(key)) ?? { order: shuffled(questions), position: 0 };
@@ -215,9 +217,9 @@ export function QuestionPlayer({
         <>
           <header className="tools">
             {back}
-            <div className="topic" title={[topicTitle, current.title].filter(Boolean).join(" · ")}>
+            <div className="topic" title={description ? topicTitle : [topicTitle, current.title].filter(Boolean).join(" · ")}>
               <b>{topicTitle}</b>
-              <span>{current.title || "\u00a0"}</span>
+              <span>{(!description && current.title) || "\u00a0"}</span>
             </div>
             <div className="settings">
               <strong>
@@ -246,6 +248,12 @@ export function QuestionPlayer({
             </div>
             <progress value={index + 1} max={items.length} aria-label="Прогресс темы" />
           </header>
+          {description ? (
+            <section className="description-stage">
+              {failed && <p role="alert">Ответ недоступен. Повторите попытку.</p>}
+              <DescriptionStage description={current.title ?? ""} answer={shown ? answer : undefined} />
+            </section>
+          ) : (
           <section className={shown ? "stage revealed " + current.mediaType : "stage"}>
             <div className="media-area" key={round + ":" + current.id}>
               {failed && <p role="alert">Ответ недоступен. Повторите попытку.</p>}
@@ -285,6 +293,7 @@ export function QuestionPlayer({
               </div>
             )}
           </section>
+          )}
           <footer>
             <button aria-label="Назад" disabled={!index} onClick={() => move(index - 1)}>
               <ArrowLeft />

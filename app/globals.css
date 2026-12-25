@@ -426,7 +426,7 @@ body:has(.quiz-shell, .game)::before {
   margin-inline: auto;
 }
 .quiz-menu.home {
-  width: min(100%, 150vh);
+  width: min(100%, 198vh);
   margin-block: auto;
   text-align: center;
 }
@@ -465,7 +465,23 @@ body:has(.quiz-shell, .game)::before {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(15rem, 20vw, 34rem)), 1fr));
 }
 .home .card-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.home .quiz-card img {
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.home .quiz-card h2 {
+  font-size: clamp(1.5rem, min(5vmin, 4vw), 8rem);
+}
+.description-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.game.cinema:has(.description-stage) :is(header, footer) {
+  position: relative;
+  inset: auto;
 }
 .quiz-card {
   display: flex;
@@ -549,12 +565,11 @@ body:has(.quiz-shell, .game)::before {
   }
   .home .quiz-card {
     display: grid;
-    grid-template-columns: 45% 1fr;
+    grid-template-columns: min(45%, 22vh) 1fr;
   }
   .home .quiz-card img {
-    height: 100%;
-    object-fit: cover;
-    min-height: clamp(7.5rem, 19vh, 16rem);
+    height: auto;
+    align-self: center;
   }
   .home .quiz-card > div {
     gap: 1.5vmin;

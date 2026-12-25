@@ -39,8 +39,8 @@ test("catalog and publication agree on unavailable, empty and present files", as
       mediaFilePath: "/uploads/images/" + name + ".jpg",
     }));
     const check = await catalogReady(items);
-    assert.deepEqual(items.map(check), [true, true, false, false]);
-    assert.deepEqual(items.map(check), items.map(ready));
+    assert.deepEqual(items.map(q => check(q)), [true, true, false, false]);
+    assert.deepEqual(items.map(q => check(q)), items.map(q => ready(q)));
     assert.equal(check(base), true);
   } finally {
     if (original === undefined) delete process.env.UPLOAD_DIR;

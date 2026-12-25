@@ -164,7 +164,7 @@ export function QuestionsTable({ title = "Последние добавленн�
           <table className="studio-recent min-w-[760px] w-full border-collapse text-left text-sm">
             <thead className="border-b border-black/[0.07] bg-slate-950 text-[11px] uppercase tracking-[0.12em] text-slate-100">
               <tr>
-                <th className="px-5 py-3.5 font-bold">Медиа</th>
+                <th className="px-5 py-3.5 font-bold">Тип</th>
                 <th className="px-5 py-3.5 font-bold">Ответ</th>
                 <th className="px-5 py-3.5 font-bold">Квиз</th>
                 <th className="px-5 py-3.5 font-bold">Категория</th>

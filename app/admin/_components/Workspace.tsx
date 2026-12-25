@@ -54,6 +54,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, valid, mai
   const [pending, start] = useTransition();
   const selected = useRef<HTMLAnchorElement>(null);
   const base = "/admin/topics/" + topic.id;
+  const description = topic.quizType.type === "description";
   const total = rows.length;
   const count = rows.filter((q) => q.ready).length;
   const missing = rows.filter((q) => q.missing).length;
@@ -79,7 +80,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, valid, mai
     const proceed = advance && payload.ready;
     setMessage(
       advance && !payload.ready
-        ? "Сохранено. Проверьте файл и параметры фрагмента."
+        ? "Сохранено. Проверьте данные вопроса."
         : proceed && !next
           ? "Последний вопрос в выборке сохранён. Проверьте готовность квиза."
           : "Изменения сохранены",
@@ -126,9 +127,11 @@ export function Workspace({ topic, quizTypes, rows, current, answers, valid, mai
         >
           Вопросы
         </Link>
-        <Link aria-current={fill ? "page" : undefined} href={base + "?mode=fill"}>
-          Наполнение · {missing}
-        </Link>
+        {!description && (
+          <Link aria-current={fill ? "page" : undefined} href={base + "?mode=fill"}>
+            Наполнение · {missing}
+          </Link>
+        )}
         <Link className="btn" href={base + "/questions/new"}>
           <Plus size={16} />
           Добавить вопрос
@@ -157,7 +160,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, valid, mai
             <div className={styles.filters}>
               {[
                 ["all", "Все"],
-                ["missing", "Без файла"],
+                ...(description ? [] : [["missing", "Без файла"]]),
                 ["issues", "Не готовы"],
               ].map(([key, label]) => (
                 <Link
@@ -213,7 +216,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, valid, mai
                       endpoint={"/api/questions/" + current.id}
                       redirectTo={url(next?.id)}
                       iconOnly
-                      confirmText={`Удалить вопрос №${position} «${current.answer}» из квиза «${topic.title}» без восстановления? Несохранённые правки будут потеряны. Медиафайл останется в хранилище.${total === 1 && topic.published ? " Квиз будет снят с публикации." : ""}`}
+                      confirmText={`Удалить вопрос №${position} «${current.answer}» из квиза «${topic.title}» без восстановления? Несохранённые правки будут потеряны.${description ? "" : " Медиафайл останется в хранилище."}${total === 1 && topic.published ? " Квиз будет снят с публикации." : ""}`}
                     />
                   </div>
                 </div>
@@ -225,6 +228,7 @@ export function Workspace({ topic, quizTypes, rows, current, answers, valid, mai
                   question={current}
                   existingAnswerCandidates={answers}
                   workspace={fill ? "fill" : "edit"}
+                  order={description ? { position, total } : undefined}
                   onDraftPreview={setDraftPreview}
                   onSaved={saved}
                   pending={pending}

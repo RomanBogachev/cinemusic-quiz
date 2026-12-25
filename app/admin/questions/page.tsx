@@ -10,7 +10,8 @@ import { prisma } from "@/lib/prisma";
 const categoryOrder: Record<string, number> = {
   photo: 0,
   video: 1,
-  music: 2
+  music: 2,
+  description: 3
 };
 
 export default async function AdminQuestionsPage() {

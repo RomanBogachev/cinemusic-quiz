@@ -35,6 +35,11 @@ export default async function AdminPage() {
     { label: "Черновиков", value: drafts.length, filter: "draft" },
     { label: "Всего вопросов", value: totalQuestions, filter: "questions" },
     {
+      label: "Вопросов опубликовано",
+      value: topics.reduce((sum, t) => sum + (t.published ? t.total : 0), 0),
+      filter: "published-questions",
+    },
+    {
       label: "Вопросов без медиа",
       value: topics.reduce((s, t) => s + t.missing, 0),
       filter: "files",
@@ -60,7 +65,7 @@ export default async function AdminPage() {
           <Link
             className="panel"
             key={m.filter}
-            href={m.filter === "questions" ? "#latest-questions" : "/admin/topics?filter=" + m.filter}
+            href={m.filter === "questions" ? "#latest-questions" : "/admin/topics?filter=" + (m.filter === "published-questions" ? "live" : m.filter)}
           >
             <strong>{m.value}</strong>
             {m.label}

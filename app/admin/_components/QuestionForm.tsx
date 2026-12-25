@@ -7,6 +7,8 @@ import { LoaderCircle, Save } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { DescriptionPreview } from "@/components/DescriptionPreview";
+import { DESCRIPTION_LIMIT, descriptionLength, descriptionProblem } from "@/lib/description";
 import { VideoPreview } from "./VideoPreview";
 import { StudioDialog } from "@/components/StudioDialog";
 import { AudioWaveformEditor } from "@/components/AudioWaveformEditor";
@@ -32,6 +34,7 @@ type TopicWithQuizType = {
 export type DraftPreview = { open: () => void; disabled: boolean };
 
 type QuestionFormProps = {
+  order?: { position: number; total: number };
   onDraftPreview?: (preview: DraftPreview | null) => void;
   topics: TopicWithQuizType[];
   question?: Question;
@@ -60,6 +63,7 @@ export function QuestionForm({
   existingAnswerCandidates = [],
   onSaved,
   onDraftPreview,
+  order,
   workspace,
   pending,
 }: QuestionFormProps) {
@@ -77,6 +81,11 @@ export function QuestionForm({
   const [mediaType, setMediaType] = useState<QuestionMediaType>(
     (question?.mediaType as QuestionMediaType | undefined) ?? expectedMediaType,
   );
+  const isDescription = expectedMediaType === "text";
+  const [description, setDescription] = useState(question?.title ?? "");
+  const length = descriptionLength(description);
+  const descriptionError = isDescription ? descriptionProblem(description) : null;
+  const hintId = useId();
   const [answer, setAnswer] = useState(question?.answer ?? "");
   const [mediaFilePath, setMediaFilePath] = useState(question?.mediaFilePath ?? "");
   const [audioStart, setAudioStart] = useState(question?.audioStart?.toString() ?? "0");
@@ -118,7 +127,7 @@ export function QuestionForm({
   const initialRange = useRef<{ start: number; end: number }>();
   const [videoStart, setVideoStart] = useState(question?.videoStart?.toString() ?? "0");
   const [videoEnd, setVideoEnd] = useState(question?.videoEnd?.toString() ?? "10");
-  const [sortOrder] = useState(question?.sortOrder?.toString() ?? "0");
+  const [position, setPosition] = useState(String(order?.position ?? ""));
   const [videoReady, setVideoReady] = useState(mediaType !== "video" || !mediaFilePath);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -176,7 +185,7 @@ export function QuestionForm({
   }, [localPreviewSrc, mediaType, mediaFilePath]);
 
   const hasVideo = mediaType === "video" && !!mediaFilePath;
-  const previewDisabled = !videoReady || uploadState.loading || loading || !!pending;
+  const previewDisabled = !!descriptionError || (hasVideo && !videoReady) || uploadState.loading || loading || !!pending;
   function openPreview() {
     timeline.current?.querySelectorAll("video").forEach((video) => video.pause());
     setPreviewOpen(true);
@@ -184,13 +193,14 @@ export function QuestionForm({
 
   // Keep the workspace's single preview entry point without navigating away from a draft.
   useEffect(() => {
-    if (!onDraftPreview || !hasVideo || !changed) return;
+    if (!onDraftPreview || !(hasVideo || isDescription) || !changed) return;
     onDraftPreview({ open: openPreview, disabled: previewDisabled });
     return () => onDraftPreview(null);
-  }, [onDraftPreview, hasVideo, changed, previewDisabled]);
+  }, [onDraftPreview, hasVideo, isDescription, changed, previewDisabled]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (descriptionError) return;
     if (mediaType === "video" && mediaFilePath && !videoReady) {
       setError("Дождитесь загрузки видео и таймлайна перед сохранением.");
       return;
@@ -199,7 +209,7 @@ export function QuestionForm({
       setError("Дождитесь завершения загрузки файла перед сохранением вопроса.");
       return;
     }
-    if (uploadState.error) {
+    if (uploadState.error && !isDescription) {
       setError(uploadState.error);
       return;
     }
@@ -229,12 +239,14 @@ export function QuestionForm({
         body: JSON.stringify({
           expectedUpdatedAt: version,
           topicCardId,
-          title: mediaType === "text" ? new FormData(event.currentTarget).get("prompt") : undefined,
+          title: isDescription ? description : mediaType === "text" ? new FormData(event.currentTarget).get("prompt") : undefined,
           metadata: { notes: new FormData(event.currentTarget).get("notes") },
           answer,
           mediaType,
-          mediaFilePath: mediaFilePath || null,
-          sortOrder,
+          mediaFilePath: isDescription ? null : mediaFilePath || null,
+          sortOrder: isDescription
+            ? order && Number(position) !== order.position ? Number(position) : undefined
+            : question?.sortOrder ?? 0,
           audioStart: isAudio ? (missingSource ? question?.audioStart : Number(audioStart)) : null,
           audioEnd: isAudio ? undefined : null,
           videoStart: preserveRange ? question.videoStart : mediaType === "video" ? videoStart : null,
@@ -284,12 +296,12 @@ export function QuestionForm({
       <fieldset disabled={loading || pending} className="min-w-0">
         <div
           className={
-            workspace ? "grid min-w-0 gap-3" : "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]"
+            workspace || isDescription ? "grid min-w-0 gap-3" : "grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,400px)]"
           }
         >
           <div className="grid min-w-0 content-start gap-3">
             {!workspace && (
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className={isDescription ? "grid gap-4" : "grid gap-4 lg:grid-cols-2"}>
                 {lockedTopicId && selectedTopic ? (
                   <div>
                     <span className="mb-1.5 block text-xs font-semibold text-muted">Выбранный квиз</span>
@@ -323,7 +335,7 @@ export function QuestionForm({
                     </select>
                   </label>
                 )}
-                <div>
+                {!isDescription && <div>
                   <span className="mb-1.5 block text-xs font-semibold text-muted">Тип медиа</span>
                   <div
                     className={`rounded-[20px] border p-3 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.70)] ${selectedTopic ? getCategoryCardClassName(selectedTopic.quizType.type) : "border-black/[0.06] bg-primary/[0.06]"}`}
@@ -348,11 +360,37 @@ export function QuestionForm({
                       </p>
                     )}
                   </div>
+                </div>}
+              </div>
+            )}
+            {isDescription && (
+              <div>
+                <label htmlFor={hintId + "-prompt"} className="mb-1.5 block text-xs font-semibold text-muted">
+                  Описание
+                </label>
+                <textarea
+                  id={hintId + "-prompt"}
+                  name="prompt"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  aria-describedby={hintId}
+                  aria-invalid={!!descriptionError && description.length > 0}
+                  className="input min-h-32 resize-y text-base"
+                  rows={5}
+                  required
+                />
+                <div id={hintId} className="mt-1 flex flex-wrap justify-end gap-x-3 text-xs">
+                  {descriptionError && description.length > 0 && (
+                    <span role="alert" className="mr-auto text-danger">{descriptionError}</span>
+                  )}
+                  <span className={length > DESCRIPTION_LIMIT ? "text-danger" : length >= DESCRIPTION_LIMIT * 0.9 ? "text-warning" : "text-muted"}>
+                    {length} / {DESCRIPTION_LIMIT} символов
+                  </span>
                 </div>
               </div>
             )}
             <div className="relative">
-              {mediaType === "text" && (
+              {!isDescription && mediaType === "text" && (
                 <label className="mb-3 block text-sm">
                   Формулировка
                   <input className="input mt-1" name="prompt" defaultValue={question?.title ?? ""} required />
@@ -417,6 +455,20 @@ export function QuestionForm({
               />
               <p id={notesId + "-hint"} className="mt-1 text-xs text-muted">Служебная информация. Не отображается игрокам</p>
             </div>
+            {isDescription && order && order.total > 1 && (
+              <label className="grid grid-cols-[auto_6rem] items-center justify-start gap-2 text-sm text-muted">
+                Номер в списке
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={order.total}
+                  required
+                  value={position}
+                  onChange={(event) => setPosition(event.target.value)}
+                />
+              </label>
+            )}
           </div>
 
           {mediaType !== "text" && (
@@ -569,6 +621,11 @@ export function QuestionForm({
           </p>
         )}
         <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+          {isDescription && !onDraftPreview && (
+            <button type="button" className="btn" aria-haspopup="dialog" disabled={previewDisabled} onClick={openPreview}>
+              Предпросмотр
+            </button>
+          )}
           {loading && generating ? (
             <span className="mr-auto flex items-center gap-2 text-sm text-muted" role="status">
               <LoaderCircle size={16} className="shrink-0 motion-safe:animate-spin" />
@@ -578,32 +635,37 @@ export function QuestionForm({
           <button
             type="submit"
             className={workspace ? "btn" : "btn btn-primary w-full sm:w-auto"}
-            disabled={loading || uploadState.loading || checking || (changedAudio && tooLate)}
+            disabled={!!descriptionError || loading || uploadState.loading || checking || (changedAudio && tooLate)}
           >
             <Save size={18} />
             {loading ? "Сохраняю..." : "Сохранить вопрос"}
           </button>
           {workspace && (
-            <button type="submit" className="btn btn-primary" value="next" disabled={loading || uploadState.loading || checking || (changedAudio && tooLate)}>
+            <button type="submit" className="btn btn-primary" value="next" disabled={!!descriptionError || loading || uploadState.loading || checking || (changedAudio && tooLate)}>
               Сохранить и далее
             </button>
           )}
         </div>
       </fieldset>
-      {previewOpen && hasVideo && (
+      {previewOpen && (hasVideo || isDescription) && (
         <StudioDialog
           title="Предпросмотр"
+          wide={isDescription}
           onClose={() => setPreviewOpen(false)}
           footer={<button className="btn" type="button" onClick={() => setPreviewOpen(false)}>К вопросу</button>}
         >
-          <VideoPreview
-            src={localPreviewSrc ?? mediaFilePath}
-            start={Number(videoStart)}
-            end={Number(videoEnd)}
-            videoMuted={videoMuted}
-            videoUnmuteOnAnswer={videoUnmuteOnAnswer}
-            answer={answer}
-          />
+          {isDescription ? (
+            <DescriptionPreview description={description} answer={answer} />
+          ) : (
+            <VideoPreview
+              src={localPreviewSrc ?? mediaFilePath}
+              start={Number(videoStart)}
+              end={Number(videoEnd)}
+              videoMuted={videoMuted}
+              videoUnmuteOnAnswer={videoUnmuteOnAnswer}
+              answer={answer}
+            />
+          )}
         </StudioDialog>
       )}
     </form>

@@ -1,3 +1,4 @@
+import { getCategoryMeta } from "@/lib/categories";
 import { requireAdmin } from "@/lib/auth";
 import { scenario } from "@/lib/scenario";
 import { scenarioV2 } from "@/lib/scenarioV2";
@@ -58,10 +59,11 @@ export async function POST(request: Request) {
   }
   const quiz = importQuiz(parsed.data);
   const action = new URL(request.url).searchParams.get("action");
+  const category = getCategoryMeta(quiz.category);
+  if (!category) return Response.json({ error: "Неизвестная категория" }, { status: 400 });
   return prisma.$transaction(async (tx) => {
     // Serialize the duplicate check with creation, leaving explicit copies possible.
     if (action === "create" || action === "copy") await tx.$executeRaw`SELECT pg_advisory_xact_lock(86105291)`;
-    const type = await tx.quizType.findUniqueOrThrow({ where: { type: quiz.category } });
     const duplicate = await tx.topicCard.findFirst({
       where: {
         OR: [
@@ -77,7 +79,12 @@ export async function POST(request: Request) {
         title: quiz.title,
         description: quiz.description,
         externalId: quiz.externalId,
-        quizTypeId: type.id,
+        quizType: {
+          connectOrCreate: {
+            where: { type: category.type },
+            create: { type: category.type, name: category.name, slug: category.type },
+          },
+        },
         published: false,
         questions: {
           createMany: {

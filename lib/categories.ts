@@ -33,6 +33,17 @@ export const CATEGORY_META: CategoryMeta[] = [
     badgeClassName: "border-amber-400/35 bg-amber-500/15 text-amber-700",
     cardClassName: "border-amber-400/30 bg-amber-50/55",
     iconClassName: "text-amber-600"
+  },
+  {
+    type: "description",
+    name: "УГАДАЙ ПО ОПИСАНИЮ",
+    displayName: "Описание",
+    description: "Узнайте историю, персонажа или песню по нескольким подсказкам.",
+    icon: "description",
+    accent: "from-emerald-500/25 via-teal-600/15 to-black",
+    badgeClassName: "border-emerald-400/30 bg-emerald-500/15 text-emerald-700",
+    cardClassName: "border-emerald-400/25 bg-emerald-50/45",
+    iconClassName: "text-emerald-600"
   }
 ];
 
@@ -57,5 +68,5 @@ export function getCategoryIconClassName(type: string): string {
 }
 
 export function isQuizType(value: string): value is QuizTypeSlug {
-  return ["photo", "music", "video"].includes(value);
+  return !!getCategoryMeta(value);
 }

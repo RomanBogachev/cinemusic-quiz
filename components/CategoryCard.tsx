@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { Clapperboard, ImageIcon, Music2 } from "lucide-react";
+import { Clapperboard, ImageIcon, Music2, ScrollText } from "lucide-react";
 import Link from "next/link";
 import type { CategoryMeta } from "@/lib/types";
 
@@ -7,6 +7,7 @@ const formats = {
   image: [ImageIcon, "Узнай по кадру"],
   music: [Music2, "Узнай по звуку"],
   video: [Clapperboard, "Узнай по сцене"],
+  description: [ScrollText, "Узнай по словам"],
 } as const;
 
 export function CategoryCard({ category }: { category: CategoryMeta }) {

@@ -1,25 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { jsonDescription, zodToJsonSchema } from "zod-to-json-schema";
 import { importQuiz } from "../lib/importScenario";
 import { scenario } from "../lib/scenario";
 import { scenarioV2 } from "../lib/scenarioV2";
 import legacy from "../public/templates/example.json";
+import { DESCRIPTION_LIMIT } from "../lib/description";
+import description from "../public/templates/quiz-import.v2.0.example-description.json";
 import template from "../public/templates/quiz-import.v2.0.template.json";
 import photo from "../public/templates/quiz-import.v2.0.example-photo.json";
 import music from "../public/templates/quiz-import.v2.0.example-music.json";
 import video from "../public/templates/quiz-import.v2.0.example-video.json";
 import schema from "../public/templates/quiz-import.v2.0.schema.json";
 
-test("v2 published schema, template and all three examples match the import contract", () => {
-  assert.deepEqual(zodToJsonSchema(scenarioV2, { $refStrategy: "none" }), schema);
-  for (const [file, type] of [[template, "video"], [photo, "image"], [music, "audio"], [video, "video"]] as const) {
+test("v2 published schema, template and all four examples match the import contract", () => {
+  assert.deepEqual(zodToJsonSchema(scenarioV2, { $refStrategy: "none", postProcess: jsonDescription }), schema);
+  for (const [file, type] of [[template, "text"], [description, "text"], [photo, "image"], [music, "audio"], [video, "video"]] as const) {
     const data = scenarioV2.parse(file);
     const quiz = importQuiz(data);
     assert.equal(quiz.questions.length, file.quiz.questions.length);
     quiz.questions.forEach((question, i) => {
       assert.equal(question.type, type);
-      assert.equal(question.question, undefined);
+      const item = data.quiz.questions[i];
+      assert.equal(question.question, "description" in item ? item.description : undefined);
       assert.equal(question.answer.correct, data.quiz.questions[i].answer);
       assert.equal(question.notes, data.quiz.questions[i].notes ?? "");
     });
@@ -86,4 +89,22 @@ test("video sound defaults, normalization and category restrictions", () => {
     for (const invalid of [1, null, "true"])
       assert.equal(scenarioV2.safeParse(file({ [key]: invalid })).success, false);
   }
+});
+
+test("description prompts are independent of quiz descriptions and private notes", () => {
+  const prompt = "А\n\n" + "🎥".repeat(DESCRIPTION_LIMIT - 3);
+  const input = (fields: object, category = "description") => ({
+    ...description,
+    quiz: { ...description.quiz, category, questions: [{ order: 1, answer: "Demo", notes: "private", ...fields }] },
+  });
+  const quiz = importQuiz(scenarioV2.parse(input({ description: prompt })));
+  assert.equal(quiz.description, description.quiz.description);
+  assert.equal(quiz.questions[0].question, prompt);
+  assert.equal(quiz.questions[0].notes, "private");
+  for (const fields of [
+    {}, { description: null }, { description: " \n " }, { description: prompt + " " },
+    { description: prompt, videoMuted: true }, { description: prompt, answer: "" },
+  ]) assert.equal(scenarioV2.safeParse(input(fields)).success, false);
+  for (const category of ["photo", "music", "video"])
+    assert.equal(scenarioV2.safeParse(input({ description: prompt }, category)).success, false);
 });

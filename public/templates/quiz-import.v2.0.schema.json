@@ -125,6 +125,67 @@
             "questions"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 2,
+              "pattern": "\\S[\\s\\S]*\\S"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 2,
+              "pattern": "\\S[\\s\\S]*\\S"
+            },
+            "category": {
+              "type": "string",
+              "const": "description"
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "order": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Уникальный номер в пределах квиза"
+                  },
+                  "answer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Задание для игроков",
+                    "maxLength": 500,
+                    "pattern": "\\S"
+                  }
+                },
+                "required": [
+                  "order",
+                  "answer",
+                  "description"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "title",
+            "description",
+            "category",
+            "questions"
+          ],
+          "additionalProperties": false
         }
       ]
     }

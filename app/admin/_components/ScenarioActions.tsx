@@ -13,6 +13,7 @@ type Preview = { quiz: ReturnType<typeof importQuiz>; duplicate: boolean };
 const downloads = [
   ["quiz-import.v2.0.template", "Скачать шаблон"],
   ["quiz-import.v2.0.example-photo", "Скачать пример"],
+  ["quiz-import.v2.0.example-description", "Пример «Описание»"],
   ["quiz-import.v2.0.schema", "Скачать JSON Schema"],
 ];
 
@@ -121,7 +122,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="space-y-4 [overflow-wrap:anywhere]">
         <p className="text-muted">
-          Загрузите JSON-сценарий. Квиз будет создан как черновик, медиаконтент можно добавить позднее.
+          Загрузите JSON-сценарий. Квиз будет создан как черновик. Для категории «Описание» медиафайлы не нужны.
         </p>
         <input
           ref={input}
@@ -231,15 +232,15 @@ function QuizPreview({ quiz }: { quiz: ReturnType<typeof importQuiz> }) {
     <section className="space-y-2">
       <h3 className="text-lg font-semibold">{quiz.title}</h3>
       <p className="text-sm text-primary">
-        {getCategoryDisplayName(quiz.category)} · Вопросов {quiz.questions.length} · Нужно файлов{" "}
-        {quiz.questions.filter((q) => q.type !== "text").length}
+        {getCategoryDisplayName(quiz.category)} · Вопросов {quiz.questions.length}
+        {quiz.category !== "description" && ` · Нужно файлов ${quiz.questions.filter((q) => q.type !== "text").length}`}
       </p>
       <p className="text-muted">{quiz.description}</p>
       <table className="w-full text-left text-sm">
         <thead>
           <tr>
             <th className="py-2 pr-2">№</th>
-            <th className="w-2/5 pr-2">Правильный ответ</th>
+            <th className="w-2/5 pr-2">{quiz.category === "description" ? "Описание и ответ" : "Правильный ответ"}</th>
             <th>Заметки</th>
           </tr>
         </thead>
@@ -248,7 +249,7 @@ function QuizPreview({ quiz }: { quiz: ReturnType<typeof importQuiz> }) {
             <tr key={q.order} className="border-t border-white/10 align-top">
               <td className="py-2 pr-2">{q.order}</td>
               <td className="py-2 pr-2">
-                {q.type === "text" && <p className="text-muted">Текст · {q.question}</p>}
+                {q.type === "text" && <p className="whitespace-pre-wrap text-muted">{q.question}</p>}
                 {q.answer.correct}
                 {(counts.get(key(q.answer.correct)) ?? 0) > 1 && <span className="text-warning"> · Повтор ответа</span>}
               </td>

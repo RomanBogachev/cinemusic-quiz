@@ -14,12 +14,15 @@ export default async function EditQuestionPage({ params }: { params: { id: strin
     getExistingAnswerCandidates(),
   ]);
   if (!question) notFound();
+  const source = topics.find((topic) => topic.id === question.topicCardId);
+  const description = source?.quizType.type === "description";
+  const compatible = topics.filter((topic) => (topic.quizType.type === "description") === description);
 
   return (
     <AdminLayout>
       <CinemaBackground />
       <h1 className="mb-5 text-3xl font-extrabold tracking-[-0.04em] text-foreground">Редактирование вопроса</h1>
-      <QuestionForm topics={topics} question={question} existingAnswerCandidates={existingAnswerCandidates} />
+      <QuestionForm topics={compatible} question={question} existingAnswerCandidates={existingAnswerCandidates} />
     </AdminLayout>
   );
 }

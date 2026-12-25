@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DESCRIPTION_LIMIT, descriptionProblem } from "./description";
 
 const title = z.string().trim().min(2).regex(/\S[\s\S]*\S/);
 const question = z.object({
@@ -11,6 +12,14 @@ const videoQuestion = question.extend({
   videoMuted: z.boolean().optional().describe("Без звука во время вопроса, по умолчанию false"),
   videoUnmuteOnAnswer: z.boolean().optional().describe("Перезапуск со звуком при ответе, действует только при videoMuted"),
 });
+const descriptionQuestion = question.extend({
+  // Zod's string.max counts UTF-16 code units. Use the same Unicode limit as the editor
+  // and expose it as maxLength through the JSON Schema generator's jsonDescription hook.
+  description: z.string().superRefine((value, ctx) => {
+    const message = descriptionProblem(value);
+    if (message) ctx.addIssue({ code: "custom", message });
+  }).describe(JSON.stringify({ description: "Задание для игроков", maxLength: DESCRIPTION_LIMIT, pattern: "\\S" })),
+});
 const baseQuiz = z.object({ title, description: title }).strict();
 
 export const scenarioV2 = z.object({
@@ -18,6 +27,7 @@ export const scenarioV2 = z.object({
   quiz: z.discriminatedUnion("category", [
     baseQuiz.extend({ category: z.enum(["photo", "music"]), questions: z.array(question).nonempty() }),
     baseQuiz.extend({ category: z.literal("video"), questions: z.array(videoQuestion).nonempty() }),
+    baseQuiz.extend({ category: z.literal("description"), questions: z.array(descriptionQuestion).nonempty() }),
   ]),
 }).strict().superRefine(({ quiz }, ctx) => {
   // JSON Schema cannot express uniqueness by just one property of each item.

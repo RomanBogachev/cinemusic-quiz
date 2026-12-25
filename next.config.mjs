@@ -8,7 +8,7 @@ const nextConfig = {
         // Protect legacy originals if public/uploads is served directly by Next.
         { source: "/uploads/audio/:name((?!segment-)[^/]+)", destination: "/api/admin/audio/legacy/:name" },
       ],
-      afterFiles: [{ source: "/format-cover/:name(photo|music|video)", destination: "/formats/:name.webp" }],
+      afterFiles: [{ source: "/format-cover/:name(photo|music|video|description)", destination: "/formats/:name.webp" }],
       fallback: [],
     };
   },

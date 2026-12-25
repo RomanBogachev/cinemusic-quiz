@@ -1,4 +1,4 @@
-export type QuizTypeSlug = "photo" | "music" | "video";
+export type QuizTypeSlug = "photo" | "music" | "video" | "description";
 export type QuestionMediaType = "text" | "image" | "audio" | "video";
 export type QuizKindType = QuizTypeSlug;
 
@@ -7,7 +7,7 @@ export type CategoryMeta = {
   name: string;
   displayName: string;
   description: string;
-  icon: "image" | "music" | "video";
+  icon: "image" | "music" | "video" | "description";
   accent: string;
   badgeClassName: string;
   cardClassName: string;

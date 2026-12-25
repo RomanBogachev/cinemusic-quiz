@@ -4,7 +4,8 @@ import { requireAdmin } from "@/lib/auth";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { prisma } from "@/lib/prisma";
 import { ready } from "@/lib/ready";
-import { questionSchema } from "@/lib/validation";
+import { descriptionPosition } from "@/lib/descriptionOrder";
+import { descriptionQuestionSchema, questionSchema } from "@/lib/validation";
 import { removePublicUpload } from "@/lib/files";
 import { trimVideoSegment } from "@/lib/videoProcessing";
 import { getCategoryDisplayName } from "@/lib/categories";
@@ -101,7 +102,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Тема не найдена" }, { status: 400 });
   }
 
-  const parsed = questionSchema.safeParse({
+  const description = topic.quizType.type === "description";
+  const schema = description ? descriptionQuestionSchema : questionSchema;
+  const parsed = schema.safeParse({
     ...body,
     mediaType: body.mediaType === "text" ? "text" : getMediaTypeFromQuizType(topic.quizType.type),
   });
@@ -133,14 +136,16 @@ export async function POST(request: NextRequest) {
 
     clips = await prepareAudio(data);
     const question = await prisma.$transaction(async (tx) => {
-      if (!data.sortOrder) {
+      if (description && data.sortOrder) {
+        data.sortOrder = await descriptionPosition(tx, topic.id, data.sortOrder);
+      } else if (!data.sortOrder) {
         // Serialize automatic numbering for concurrent additions to the same quiz.
         await tx.$queryRaw`SELECT id FROM "TopicCard" WHERE id = ${topic.id} FOR UPDATE`;
         const { _max } = await tx.question.aggregate({ where: { topicCardId: topic.id }, _max: { sortOrder: true } });
         data.sortOrder = (_max.sortOrder ?? 0) + 1;
       }
       const q = await tx.question.create({ data });
-      if (!ready(q)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
+      if (!ready(q, topic.quizType.type)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
       return q;
     });
     await clips?.committed();

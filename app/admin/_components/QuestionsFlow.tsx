@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageIcon, Music, Plus, Video } from "lucide-react";
+import { ImageIcon, Music, Plus, Text, Video } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { confirmDiscard } from "./useEditGuard";
@@ -33,13 +33,15 @@ type QuestionsFlowProps = {
 const categoryIcons = {
   photo: ImageIcon,
   video: Video,
-  music: Music
+  music: Music,
+  description: Text
 };
 
 const categoryOrder: Record<string, number> = {
   photo: 0,
   video: 1,
-  music: 2
+  music: 2,
+  description: 3
 };
 
 export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: QuestionsFlowProps) {
@@ -93,9 +95,9 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
         <div>
           <div className="mb-1 inline-flex rounded-full border border-black/[0.06] bg-black/[0.04] px-2.5 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-muted">Шаг 1</div>
           <h2 className="text-xl font-extrabold tracking-[-0.03em] text-foreground">Выберите тип вопроса</h2>
-          <p className="mt-1 text-sm text-muted">Тип медиа будет зафиксирован по выбранной категории.</p>
+          <p className="mt-1 text-sm text-muted">Категория определяет формат задания.</p>
         </div>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {sortedCategories.map((category) => {
             const Icon = categoryIcons[category.type as keyof typeof categoryIcons] ?? ImageIcon;
             const selected = selectedCategoryType === category.type;
@@ -178,7 +180,7 @@ export function QuestionsFlow({ categories, topics, existingAnswerCandidates }: 
           <div className="rounded-[30px] border border-white/70 bg-white/[0.82] p-4 shadow-[0_18px_60px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.80)] backdrop-blur md:p-5">
             <div className="mb-1 inline-flex rounded-full border border-black/[0.06] bg-black/[0.04] px-2.5 py-1 text-xs font-extrabold uppercase tracking-[0.14em] text-muted">Шаг 3</div>
             <h2 className="text-xl font-extrabold tracking-[-0.03em] text-foreground">Добавьте вопрос</h2>
-            <p className="mt-1 text-sm text-muted">Квиз и тип медиа зафиксированы. После сохранения форма очистится для следующего вопроса.</p>
+            <p className="mt-1 text-sm text-muted">Квиз и тип вопроса зафиксированы. После сохранения форма очистится для следующего вопроса.</p>
           </div>
           {successMessage && <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-700">{successMessage}</div>}
           <QuestionForm

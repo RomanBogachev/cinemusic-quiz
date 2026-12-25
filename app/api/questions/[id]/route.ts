@@ -4,7 +4,8 @@ import { requireAdmin } from "@/lib/auth";
 import { getMediaTypeFromQuizType } from "@/lib/mediaTypes";
 import { prisma } from "@/lib/prisma";
 import { ready } from "@/lib/ready";
-import { questionUpdateSchema } from "@/lib/validation";
+import { descriptionPosition } from "@/lib/descriptionOrder";
+import { descriptionUpdateSchema, questionUpdateSchema } from "@/lib/validation";
 import { Prisma } from "@prisma/client";
 import { trimVideoSegment } from "@/lib/videoProcessing";
 
@@ -52,6 +53,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
   const existingExpectedMediaType = getMediaTypeFromQuizType(existingQuestion.topicCard.quizType.type);
   const nextExpectedMediaType = getMediaTypeFromQuizType(nextTopic.quizType.type);
+  const description = nextTopic.quizType.type === "description";
+  const moving = existingQuestion.topicCardId !== nextTopic.id;
+  if (moving && description !== (existingQuestion.topicCard.quizType.type === "description")) {
+    return NextResponse.json({ error: "Вопросы категории «Описание» можно переносить только внутри категории" }, { status: 400 });
+  }
   const keepsLegacyMismatch =
     existingQuestion.mediaType !== existingExpectedMediaType &&
     nextTopic.id === existingQuestion.topicCardId &&
@@ -62,7 +68,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     : keepsLegacyMismatch
       ? existingQuestion.mediaType
       : nextExpectedMediaType;
-  const parsed = questionUpdateSchema.safeParse({
+  const schema = description ? descriptionUpdateSchema : questionUpdateSchema;
+  const parsed = schema.safeParse({
     ...(existingQuestion.mediaType === "text" && { title: existingQuestion.title }),
     videoMuted: targetType === "video" && existingQuestion.videoMuted,
     videoUnmuteOnAnswer: targetType === "video" && existingQuestion.videoUnmuteOnAnswer,
@@ -111,18 +118,21 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
     clips = await prepareAudio(data, existingQuestion);
     const question = await prisma.$transaction(async (tx) => {
+      if (description && (moving || data.sortOrder !== undefined)) {
+        data.sortOrder = await descriptionPosition(tx, nextTopic.id, moving ? undefined : data.sortOrder, params.id);
+      }
       const q = await tx.question.update({ where: { id: params.id, updatedAt: existingQuestion.updatedAt }, data });
       if (existingQuestion.topicCardId !== q.topicCardId)
         await tx.topicCard.updateMany({
           where: { id: existingQuestion.topicCardId, questions: { none: {} } },
           data: { published: false },
         });
-      if (!ready(q)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
+      if (!ready(q, nextTopic.quizType.type)) await tx.topicCard.update({ where: { id: q.topicCardId }, data: { published: false } });
       return q;
     });
     await clips?.committed();
     // Other questions may still refer to either source. Detach without reclaiming shared files.
-    return NextResponse.json({ ...question, ready: ready(question) });
+    return NextResponse.json({ ...question, ready: ready(question, nextTopic.quizType.type) });
   } catch (error) {
     await clips?.rolledBack();
     if (error instanceof AudioClipError) return NextResponse.json({ error: error.message }, { status: 422 });

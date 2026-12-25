@@ -1,3 +1,4 @@
+import { descriptionProblem } from "./description";
 import { stat, access } from "node:fs/promises";
 import { accessSync, constants, statSync } from "node:fs";
 import { isAllowedExtension, localPathFromPublicUpload } from "./files";
@@ -42,8 +43,10 @@ export function hasAudioSet(q: Item) {
   return clips.length === 4 && clips.every(sourceAvailable);
 }
 
-function fields(q: Item) {
+function fields(q: Item, category?: string) {
   if (!q.answer.trim()) return "Заполните ответ";
+  if (category === "description")
+    return q.mediaType === "text" ? descriptionProblem(q.title) : "Тип вопроса не соответствует категории";
   if (q.mediaType === "text") return q.title?.trim() ? null : "Добавьте текст вопроса";
   const path = q.mediaFilePath,
     kind = q.mediaType;
@@ -63,7 +66,8 @@ function fields(q: Item) {
     return "Проверьте границы аудио";
   return null;
 }
-export function problem(q: Item) {
+export function problem(q: Item, category?: string) {
+  if (category === "description") return fields(q, category);
   if (q.answer.trim() && hasAudioSet(q)) return null;
   const issue = fields(q);
   if (issue || q.mediaType === "text") return issue;
@@ -103,12 +107,13 @@ export async function catalogReady(items: Item[]) {
     }
   }
   await Promise.all(Array.from({ length: Math.min(8, queue.length) }, worker));
-  return (q: Item) => {
+  return (q: Item, category?: string) => {
+    if (category === "description") return !fields(q, category);
     if (!fields(q) && (q.mediaType === "text" || paths.get(q.mediaFilePath!))) return true;
     const clips = clipPaths(q);
     return !!q.answer.trim() && q.mediaType === "audio" && clips.length === 4 && clips.every(url => paths.get(url));
   };
 }
-export function ready(q: Item) {
-  return !problem(q);
+export function ready(q: Item, category?: string) {
+  return !problem(q, category);
 }

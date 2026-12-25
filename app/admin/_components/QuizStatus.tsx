@@ -3,7 +3,7 @@ import type { CatalogItem } from "@/lib/adminCatalog";
 type StatusProps = Pick<CatalogItem, "published" | "valid" | "complete" | "total">;
 
 export function QuizStatus({ published, valid, complete, total }: StatusProps) {
-  const state = published ? "live" : valid ? "ready" : complete ? "working" : "draft";
+  const state = published ? (valid ? "live" : "review") : valid ? "ready" : complete ? "working" : "draft";
   const label = published
     ? valid ? "Опубликован" : "Опубликован · проверить"
     : valid ? "Готов к публикации"

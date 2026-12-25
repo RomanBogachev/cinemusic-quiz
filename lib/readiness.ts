@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { isQuizType } from "./categories";
 import { problem } from "./ready";
 import { getMediaTypeFromQuizType } from "./mediaTypes";
 import { createHash } from "node:crypto";
@@ -12,7 +13,7 @@ export async function inspectQuiz(tx: Prisma.TransactionClient, id: string) {
   const issues: { id?: string; number?: number; message: string }[] = [];
   const category = topic.quizType.type;
   if (!topic.title.trim()) issues.push({ message: "Укажите название" });
-  if (!["photo", "music", "video"].includes(category)) issues.push({ message: "Проверьте категорию" });
+  if (!isQuizType(category)) issues.push({ message: "Проверьте категорию" });
   if (!topic.questions.length) issues.push({ message: "Добавьте хотя бы один вопрос" });
   const numbers = new Set<number>();
   let ready = 0;
@@ -20,7 +21,7 @@ export async function inspectQuiz(tx: Prisma.TransactionClient, id: string) {
     const message =
       q.mediaType !== "text" && q.mediaType !== getMediaTypeFromQuizType(category)
         ? "Тип вопроса не соответствует категории"
-        : problem(q);
+        : problem(q, category);
     if (message) issues.push({ id: q.id, number: i + 1, message });
     else ready++;
     numbers.add(q.sortOrder);

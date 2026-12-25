@@ -37,15 +37,15 @@ export default async function EditTopicPage({
     answer: q.answer,
     title: q.title,
     type: q.mediaType,
-    missing: q.mediaType !== "text" && !q.mediaFilePath && !ready(q),
-    ready: (q.mediaType === "text" || q.mediaType === expectedType) && ready(q),
+    missing: q.mediaType !== "text" && !q.mediaFilePath && !ready(q, topic.quizType.type),
+    ready: (q.mediaType === "text" || q.mediaType === expectedType) && ready(q, topic.quizType.type),
   }));
   const valid = !!topic.title.trim() && isQuizType(topic.quizType.type) && rows.length > 0 &&
     rows.every((row, i) => row.ready && questions[i].sortOrder > 0 &&
       (i === 0 || questions[i].sortOrder !== questions[i - 1].sortOrder));
   const main = searchParams.tab === "main";
-  const fill = searchParams.mode === "fill";
-  const filter = searchParams.filter ?? (fill ? "missing" : "all");
+  const fill = expectedType !== "text" && searchParams.mode === "fill";
+  const filter = expectedType === "text" && searchParams.filter === "missing" ? "all" : searchParams.filter ?? (fill ? "missing" : "all");
   const fallback =
     filter === "missing" ? rows.find((r) => r.missing) : filter === "issues" ? rows.find((r) => !r.ready) : rows[0];
   const current = questions.find((q) => q.id === (searchParams.q || fallback?.id));
