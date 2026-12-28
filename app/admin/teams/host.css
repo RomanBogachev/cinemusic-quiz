@@ -1,0 +1,131 @@
+.host-desk,
+.host-card,
+.host-entry,
+.host-line,
+.host-line > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.host-line,
+.host-entry,
+.host-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.host-line {
+  flex-wrap: wrap;
+}
+.host-columns,
+.host-invites {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(325px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.host-invites {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  margin-top: 12px;
+}
+.host-badge {
+  display: inline-flex;
+  font-weight: 600;
+  gap: 7px;
+}
+.host-badge > span {
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1px solid #fff4;
+}
+.host-entry {
+  padding: 12px 0;
+  border-top: 1px solid var(--studio-line);
+  width: 100%;
+  text-align: left;
+}
+.host-entry:hover,
+.host-gold {
+  color: var(--studio-gold);
+}
+.host-card {
+  padding: clamp(12px, 1.4vw, 22px);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.host-card h2 {
+  font-size: 19px;
+  font-weight: 650;
+}
+.host-card summary {
+  cursor: pointer;
+  color: var(--studio-gold);
+}
+.host-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.host-table :is(td, th) {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--studio-line);
+  text-align: right;
+  white-space: nowrap;
+}
+.host-table :is(td, th):first-child {
+  text-align: left;
+}
+.host-table th {
+  color: var(--studio-muted);
+  font-weight: 500;
+}
+.host-buzz {
+  background: var(--studio-raised);
+  border-radius: 10px;
+  border: 2px solid transparent;
+  padding: 12px;
+}
+.studio .btn:is(.host-yes, .host-no) {
+  flex: auto;
+  min-height: 48px;
+  font-size: 15px;
+}
+.studio .btn.host-yes {
+  background: #176647;
+}
+.studio .btn.host-no {
+  background: #9e3246;
+}
+.host-stage {
+  max-height: 30vh;
+  width: 100%;
+  object-fit: contain;
+  background: #090a0d;
+  border-radius: 8px;
+}
+.host-alert,
+.host-first {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  background: #702538;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.host-first {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--studio-gold);
+  color: #161515;
+  pointer-events: none;
+}
+@media (max-width: 1050px) {
+  .host-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

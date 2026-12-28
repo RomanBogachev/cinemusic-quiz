@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Users,
+  Trophy,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -22,6 +23,7 @@ const sections = [
   { href: "/admin/topics", label: "Квизы", icon: Library },
   { href: "/admin/topics?import=1", label: "Импорт JSON", icon: FileJson },
   { href: "/admin/questions", label: "Добавить вопрос", icon: ListPlus },
+  { href: "/admin/teams", label: "Команды", icon: Trophy },
   { href: "/admin/profile", label: "Администраторы", icon: Users },
 ];
 

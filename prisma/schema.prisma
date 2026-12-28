@@ -70,3 +70,110 @@ model AdminUser {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
+
+model Team {
+  id        String       @id @default(cuid())
+  name      String
+  color     String
+  archived  Boolean      @default(false)
+  deleted   Boolean      @default(false)
+  points    Int          @default(0)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  access    TeamAccess[]
+  scores    ScoreEvent[]
+}
+
+model GameSession {
+  id        String       @id @default(cuid())
+  name      String
+  status    String
+  createdBy String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  version   Int          @default(0)
+  state     Json
+  access    TeamAccess[]
+  quizzes   GameQuiz[]
+  scores    ScoreEvent[]
+}
+
+model TeamAccess {
+  id        String      @id @default(cuid())
+  sessionId String
+  teamId    String?
+  name      String
+  color     String
+  secret    String      @unique
+  device    String?
+  expiresAt DateTime
+  revoked   Boolean     @default(false)
+  session   GameSession @relation(fields: [sessionId], references: [id])
+  team      Team?       @relation(fields: [teamId], references: [id])
+  buzzes    BuzzEvent[]
+
+  @@unique([sessionId, teamId])
+  @@index([teamId])
+}
+
+// Immutable question snapshots survive content edits and quiz deletion.
+model GameQuiz {
+  id        String      @id @default(cuid())
+  sessionId String
+  topicId   String
+  questions Json
+  session   GameSession @relation(fields: [sessionId], references: [id])
+  rounds    GameRound[]
+
+  @@index([sessionId])
+}
+
+model GameRound {
+  id       String       @id @default(cuid())
+  quizId   String
+  position Int
+  status   String
+  quiz     GameQuiz     @relation(fields: [quizId], references: [id])
+  buzzes   BuzzEvent[]
+  scores   ScoreEvent[]
+
+  @@unique([quizId, position])
+}
+
+model BuzzEvent {
+  id         String     @id @default(cuid())
+  clientId   String
+  roundId    String
+  accessId   String
+  deviceId   String
+  receivedAt DateTime
+  position   Int
+  status     String     @default("pending")
+  round      GameRound  @relation(fields: [roundId], references: [id])
+  access     TeamAccess @relation(fields: [accessId], references: [id])
+
+  @@unique([roundId, accessId])
+  @@unique([roundId, position])
+  @@unique([accessId, clientId])
+}
+
+model ScoreEvent {
+  id         String       @id @default(cuid())
+  teamId     String
+  sessionId  String?
+  topicId    String?
+  roundId    String?
+  type       String
+  delta      Int
+  reason     String
+  adminId    String
+  requestId  String?      @unique
+  reversalOf String?      @unique
+  createdAt  DateTime     @default(now())
+  team       Team         @relation(fields: [teamId], references: [id])
+  session    GameSession? @relation(fields: [sessionId], references: [id])
+  round      GameRound?   @relation(fields: [roundId], references: [id])
+
+  @@index([teamId, createdAt])
+  @@index([sessionId, roundId])
+}

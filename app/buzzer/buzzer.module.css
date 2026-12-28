@@ -1,0 +1,83 @@
+.shell {
+  grid-template-rows: auto minmax(13rem, 1fr) auto;
+  text-align: center;
+  align-items: center;
+  gap: 1.1em;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.connection {
+  color: var(--muted);
+  font-size: .9em;
+}
+.connection[data-connected="true"] { color: #85ddb4 }
+.shell h1 {
+  margin: .25em auto;
+  max-width: 22em;
+  font-size: clamp(1.6rem, 7vmin, 4rem);
+  font-weight: 650;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.shell h1::before {
+  content: "";
+  display: inline-block;
+  background: var(--team);
+  border: 1px solid #ffffff50;
+  width: .48em;
+  height: .48em;
+  border-radius: 50%;
+  margin: 0 .4em .1em 0;
+}
+.shell p { color: var(--muted) }
+.shell strong { color: var(--gold); margin-inline-start: .2em }
+.shell footer { font-size: .9em; max-width: 35em; justify-self: center }
+.shell [role="alert"] { color: #ffc088 }
+.pad {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.button {
+  --signal: #89929e;
+  width: 80vmin;
+  width: min(92cqmin, 45rem);
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: .55em;
+  padding: 5cqmin;
+  font-size: clamp(1rem, 6cqmin, 2.8rem);
+  font-weight: 700;
+  letter-spacing: -.015em;
+  line-height: 1.15;
+  text-wrap: balance;
+  touch-action: none;
+  border-radius: 50%;
+  border: .1em solid var(--signal);
+  border-color: color-mix(in srgb, var(--signal) 80%, white);
+  background: var(--surface);
+  background: radial-gradient(at 50% 20%, color-mix(in srgb, var(--signal) 32%, var(--canvas)), var(--surface));
+  box-shadow: 0 0 0 .28em var(--canvas), 0 0 0 .32em color-mix(in srgb, var(--signal) 50%, var(--canvas));
+}
+.button svg { width: 1.8em; height: 1.8em; color: color-mix(in srgb, var(--signal) 66%, white) }
+.button[data-tone="ready"] { --signal: var(--team); font-size: clamp(1.1rem, 10cqmin, 4.5rem) }
+.button[data-tone="active"] { --signal: var(--team); font-size: clamp(1rem, 8cqmin, 4rem) }
+.button[data-tone="queue"] { --signal: #ffae50 }
+.button[data-tone="wrong"], .button[data-tone="lost"] { --signal: #ff676f }
+.button[data-tone="correct"] { --signal: #61dd9e }
+@media (prefers-reduced-motion: no-preference) {
+  .button[data-tone="active"], .button[data-tone="queue"] { animation: accepted .18s ease-out }
+}
+@keyframes accepted { from { transform: scale(.96) } to { transform: scale(1) } }
+@media (min-aspect-ratio: 3/2) {
+  .shell { grid-template-columns: 2fr 3fr; grid-template-rows: 1fr 1fr }
+  .shell header { align-self: end }
+  .shell footer { align-self: start }
+  .pad { grid-column: 2; grid-row: 1/3 }
+}

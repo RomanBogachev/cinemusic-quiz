@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { createHmac, timingSafeEqual } from "crypto";
+import { encodeBase64Url, signPayload, parseSessionToken } from "./session.cjs";
 import { prisma } from "@/lib/prisma";
 
 const COOKIE_NAME = "quiz_admin_session";
@@ -12,47 +12,6 @@ type AdminSessionPayload = {
   email?: string;
   exp: number;
 };
-
-function sessionSecret() {
-  return process.env.ADMIN_SESSION_SECRET ?? process.env.ADMIN_PASSWORD ?? "local-dev-admin-session-secret-change-me";
-}
-
-function encodeBase64Url(value: string) {
-  return Buffer.from(value, "utf8").toString("base64url");
-}
-
-function decodeBase64Url(value: string) {
-  return Buffer.from(value, "base64url").toString("utf8");
-}
-
-function signPayload(payload: string) {
-  return createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
-}
-
-function safeEqual(left: string, right: string) {
-  const leftBuffer = Buffer.from(left);
-  const rightBuffer = Buffer.from(right);
-  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
-}
-
-function parseSessionToken(token?: string): AdminSessionPayload | null {
-  if (!token) return null;
-
-  const [payload, signature] = token.split(".");
-  if (!payload || !signature || !safeEqual(signature, signPayload(payload))) {
-    return null;
-  }
-
-  try {
-    const parsed = JSON.parse(decodeBase64Url(payload)) as AdminSessionPayload;
-    if (!parsed.userId || !parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
 
 export function getAdminSession() {
   return parseSessionToken(cookies().get(COOKIE_NAME)?.value);

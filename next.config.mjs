@@ -1,6 +1,5 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: "standalone",
   // Keep the public URL outside extension-based static file rules on the reverse proxy.
   async rewrites() {
     return {

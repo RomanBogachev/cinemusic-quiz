@@ -190,3 +190,7 @@ npx tsc --noEmit
 npm run build
 npx prisma validate
 ```
+
+## Командная игра
+
+В студии откройте «Команды». Запускайте приложение через npm run dev или npm start после сборки. Нужны миграции, собственный ADMIN_SESSION_SECRET и поддержка WebSocket на /team-ws. [Руководство ведущего](docs/team-game/host-guide.md) · [Архитектура и остальные инструкции](docs/team-game/architecture.md) · [План выпуска](docs/team-game/deployment.md).

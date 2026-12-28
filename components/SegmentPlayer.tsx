@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pause, Play, Square, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useVolume } from "./useQuiz";
 
@@ -14,7 +14,21 @@ export type VideoProps = {
   revealed?: boolean;
 };
 
-export function SegmentPlayer(props: AudioProps | VideoProps) {
+export type MediaCommand = {
+  id: string;
+  action: "play" | "pause" | "stop";
+  at: number;
+  muted: boolean;
+  position: number;
+  duration: Duration;
+};
+
+type DisplayControl = { command: MediaCommand | null; serverTime: number };
+
+export function SegmentPlayer(props: (AudioProps | VideoProps) & { remote?: DisplayControl }) {
+  const { remote } = props;
+  const [blocked, setBlocked] = useState(false);
+  const remotePosition = useRef(0);
   const video = "end" in props;
   const [duration, choose] = useState<Duration>(1);
   const [playing, play] = useState(false);
@@ -32,33 +46,38 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
   const request = useRef(0);
   const answerPlayback = !!(video && props.videoMuted && props.videoUnmuteOnAnswer && props.revealed);
   const locked = !!(video && props.videoMuted && !answerPlayback);
-  const muted = locked || volume.muted;
+  const muted = locked || (remote ? !!remote.command?.muted : volume.muted);
+  const level = remote ? 1 : volume.level;
   const wasAnswer = useRef(false);
 
-  function startPlayback(media: HTMLMediaElement) {
+  const controlled = !!remote;
+  const startPlayback = useCallback((media: HTMLMediaElement) => {
     const id = ++request.current;
     message("Загрузка…");
-    void media.play().catch(() => {
+    void media.play().catch((error) => {
       if (request.current !== id) return;
       play(false);
-      message("Не удалось запустить. Повторите попытку");
+      if (controlled && error.name === "NotAllowedError") {
+        setBlocked(true);
+        message("");
+      } else message("Не удалось запустить. Повторите попытку");
     });
-  }
+  }, [controlled]);
 
   useLayoutEffect(() => {
     const media = ref.current!;
     // Restart only on reveal, never on a volume change or a re-render.
-    const restart = answerPlayback && !wasAnswer.current;
+    const restart = !controlled && answerPlayback && !wasAnswer.current;
     wasAnswer.current = answerPlayback;
     if (restart) {
       media.pause();
       media.currentTime = start;
       update(0);
     }
-    media.volume = volume.level;
+    media.volume = level;
     media.muted = muted;
     if (restart && end > start) startPlayback(media);
-  }, [answerPlayback, muted, volume.level, start, end]);
+  }, [answerPlayback, muted, level, start, end, controlled, startPlayback]);
   useEffect(() => {
     const media = ref.current!;
     const pending = request;
@@ -107,7 +126,7 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
     play(false);
     message("");
   }
-  function run(restart: boolean, d: Duration = duration) {
+  function run(restart: boolean, d: Duration = duration, position?: number, paused = false) {
     const media = ref.current!;
     const clip = !video && props.segments?.[d];
     const url = video ? props.src + "#t=" + start + "," + end : clip || props.src;
@@ -119,20 +138,46 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
     if (!video) {
       // Cancel pending playback before seeking, even when durations share a file.
       if (restart) media.pause();
-      visualize(url);
+      if (!remote) visualize(url);
     }
     choose(d);
     if (media.getAttribute("src") !== url || media.error) {
       media.src = url;
       media.load();
     }
-    if (restart || media.ended || media.currentTime < from || media.currentTime >= (video ? end : from + d)) {
+    if (position !== undefined) {
+      remotePosition.current = position;
+      media.currentTime = from + position;
+      update(position);
+    } else if (restart || media.ended || media.currentTime < from || media.currentTime >= (video ? end : from + d)) {
       media.currentTime = from;
       update(0);
     }
     media.muted = muted;
-    startPlayback(media);
+    if (!paused) startPlayback(media);
   }
+  useLayoutEffect(() => {
+    if (!remote) return;
+    // A buzz changes the snapshot, never the playback command. Only a new
+    // command (or remount after a refresh) can change the playhead.
+    const cmd = remote.command;
+    const media = ref.current!;
+    setBlocked(false);
+    request.current++;
+    media.pause();
+    const d = cmd?.duration ?? 5;
+    choose(d);
+    const limit = video ? length : d;
+    const elapsed = cmd?.action === "play" ? Math.max(0, remote.serverTime - cmd.at) / 1000 : 0;
+    const position = (cmd?.position ?? 0) + elapsed;
+    if (!cmd || cmd.action === "stop" || position >= limit) {
+      remotePosition.current = 0;
+      stop();
+      return;
+    }
+    run(true, d, position, cmd.action === "pause");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remote?.command?.id]);
   useEffect(() => {
     if (!playing) return;
     const media = ref.current!;
@@ -226,7 +271,12 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
       />
     </div>
   );
-  const notice = status && <span role="status">{status}</span>;
+  const notice = blocked ? (
+    <button className="display-unlock" onClick={() => {
+      setBlocked(false);
+      run(true, duration, remotePosition.current);
+    }}>Разрешить воспроизведение</button>
+  ) : status && <span role="status">{status}</span>;
   if (video)
     return (
       <>
@@ -240,7 +290,7 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
           preload="auto"
           src={props.src + "#t=" + start + "," + end}
           onLoadedMetadata={(e) => {
-            e.currentTarget.currentTime = start;
+            e.currentTarget.currentTime = start + remotePosition.current;
           }}
           onSeeking={(e) => {
             const m = e.currentTarget;
@@ -258,7 +308,7 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
           }}
         />
         {notice}
-        {controls}
+        {!remote && controls}
       </>
     );
   return (
@@ -276,15 +326,15 @@ export function SegmentPlayer(props: AudioProps | VideoProps) {
         с
       </strong>
       {notice}
-      <div className="transport">
+      {!remote && <div className="transport">
         {([1, 3, 5, 10] as const).map((d) => (
           <button key={d} data-key={"Digit" + (d % 10)} aria-pressed={d === duration} onClick={() => run(true, d)}>
             <Play />
             {d} с
           </button>
         ))}
-      </div>
-      {controls}
+      </div>}
+      {!remote && controls}
     </div>
   );
 }
