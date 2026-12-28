@@ -93,23 +93,29 @@ export function Directory({ catalog, actions }: Props) {
               сессии.
             </p>
           )}
-          {catalog.sessions.map((s) => (
-            <Link
-              className="host-entry"
-              key={s.id}
-              href={"/admin/teams?session=" + s.id}
-            >
-              <strong className="flex-1">{s.name}</strong>
-              <small
-                className={
-                  s.status === "active" ? "text-success" : "text-muted"
-                }
+          {[...catalog.sessions]
+            .sort(
+              (a, b) =>
+                Number(["completed", "cancelled"].includes(a.status)) -
+                Number(["completed", "cancelled"].includes(b.status)),
+            )
+            .map((s) => (
+              <Link
+                className="host-entry"
+                key={s.id}
+                href={"/admin/teams?session=" + s.id}
               >
-                {statuses[s.status]}
-              </small>
-              <ChevronRight size={17} />
-            </Link>
-          ))}
+                <strong className="flex-1">{s.name}</strong>
+                <small
+                  className={
+                    s.status === "active" ? "text-success" : "text-muted"
+                  }
+                >
+                  {statuses[s.status]}
+                </small>
+                <ChevronRight size={17} />
+              </Link>
+            ))}
         </section>
       </div>
       {edit !== null && (!edit || team) && (
@@ -359,6 +365,8 @@ function SessionDialog({
   close,
 }: Props & { close: () => void }) {
   const [quizzes, set] = useState<Picked[]>([]);
+  const active = catalog.teams.filter((t) => !t.archived);
+  const [selected, select] = useState<string[]>([]);
   const router = useRouter();
   const [name] = useState(() =>
     new Date().toLocaleString("ru", {
@@ -384,7 +392,7 @@ function SessionDialog({
           <button
             form="new-session"
             className="btn btn-primary"
-            disabled={busy || !quizzes.length}
+            disabled={busy || !quizzes.length || !selected.length}
           >
             Перейти в лобби
           </button>
@@ -417,27 +425,56 @@ function SessionDialog({
           />
         </label>
         <fieldset>
-          <legend className="mb-2">Участники</legend>
+          <legend className="mb-2">
+            Участники · {selected.length} / {active.length}
+          </legend>
           <div className="host-line">
-            {catalog.teams
-              .filter((t) => !t.archived)
-              .map((t) => (
-                <label
-                  key={t.id}
-                  className="host-line rounded-lg bg-white/5 px-3 py-2 cursor-pointer"
-                >
-                  <input type="checkbox" name="team" value={t.id} />
-                  <Badge team={t} />
-                </label>
-              ))}
-            {!catalog.teams.some((t) => !t.archived) && (
+            {active.map((t) => (
+              <label
+                key={t.id}
+                className="host-line rounded-lg bg-white/5 px-3 py-2 cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  name="team"
+                  value={t.id}
+                  checked={selected.includes(t.id)}
+                  onChange={(e) =>
+                    select(
+                      e.target.checked
+                        ? [...selected, t.id]
+                        : selected.filter((id) => id !== t.id),
+                    )
+                  }
+                />
+                <Badge team={t} />
+              </label>
+            ))}
+            {active.length > 1 && (
+              <button
+                type="button"
+                className="studio-link"
+                onClick={() =>
+                  select(
+                    selected.length === active.length
+                      ? []
+                      : active.map((t) => t.id),
+                  )
+                }
+              >
+                {selected.length === active.length
+                  ? "Снять выбор"
+                  : "Выбрать всех"}
+              </button>
+            )}
+            {!active.length && (
               <p className="text-muted">Сначала создайте команду</p>
             )}
           </div>
         </fieldset>
-        <h3>Квизы и очки за правильный ответ</h3>
+        <h3>Квизы и очки за правильный ответ · {quizzes.length}</h3>
         {quizzes.map((q, i) => (
-          <div className="host-line" key={q.topicId}>
+          <div className="host-line host-picked" key={q.topicId}>
             <span className="flex-1">
               {i + 1}. {catalog.topics.find((t) => t.id === q.topicId)?.title}
             </span>

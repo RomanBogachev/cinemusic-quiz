@@ -114,7 +114,7 @@ async function exercise(n, sessionId) {
     hostMs = [];
   for (let cycle = 0; cycle < 4; cycle++) {
     if (cycle) await act("next");
-    await act("open");
+    assert.equal(h.state.phase, "open");
     const { roundId } = h.state;
     await until(() => clients.every((c) => c.state.roundId === roundId && c.state.phase === "open"));
     const events = clients.map(() => ({ id: randomUUID(), type: "buzz", roundId }));
@@ -156,6 +156,11 @@ async function exercise(n, sessionId) {
     const teamId = h.state.currentTeamId;
     const version = h.state.version;
     await act("correct", { teamId });
+    await until(() => clients.every(c => c.state.phase === "closed"));
+    for (const c of clients) {
+      assert.equal(c.state.buzz.awardedPoints, c.state.team.id === teamId ? 3 : 0);
+      assert.equal(c.state.buzz.status, c.state.team.id === teamId ? "correct" : "blocked");
+    }
     const dup = randomUUID();
     h.send({ type: "correct", id: dup, teamId, sessionId, version });
     await until(() => h.acks.has(dup));

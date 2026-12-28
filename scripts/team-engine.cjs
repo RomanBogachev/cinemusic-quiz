@@ -242,13 +242,14 @@ function mediaState(q, old, c, at = Date.now()) {
 async function advance(tx, game, c) {
   const s = game.state;
   if (s.question) {
-    if (!c.confirm && ["closed", "revealed", "answering"].includes(s.phase)) {
+    if (c.type === "next" && s.phase !== "revealed") {
       const queue = await attempts(tx, s.roundId);
       check(
-        queue.some((r) => r.status === "correct") || !queue.some((r) => r.status === "pending"),
-        "Сначала проверьте ответ или подтвердите переход",
+        s.phase === "closed" && queue.some((r) => r.status === "correct"),
+        "Сначала проверьте ответ или покажите правильный ответ",
       );
     }
+    if (c.type === "skipQuiz") check(c.confirm, "Подтвердите завершение квиза");
     await tx.gameRound.update({ where: { id: s.roundId }, data: { status: "completed" } });
   }
   const end = !s.question || c.type === "skipQuiz" || s.questionIndex + 1 >= s.quizzes[s.quizIndex].count;
@@ -261,12 +262,12 @@ async function advance(tx, game, c) {
   s.questionIndex = end ? 0 : s.questionIndex + 1;
   const quizId = s.quizzes[s.quizIndex].id;
   const quiz = await tx.gameQuiz.findUniqueOrThrow({ where: { id: quizId } });
-  const round = await tx.gameRound.create({ data: { quizId, position: s.questionIndex, status: "waiting" } });
+  const round = await tx.gameRound.create({ data: { quizId, position: s.questionIndex, status: "open" } });
   Object.assign(s, {
     roundId: round.id,
     question: quiz.questions[s.questionIndex],
     media: null,
-    phase: "waiting",
+    phase: "open",
     decision: null,
     results: null,
     testing: false,
@@ -445,12 +446,18 @@ async function control(tx, game, adminId, c) {
   await tx.gameRound.update({ where: { id: s.roundId }, data: { status: s.phase } });
 }
 
+// Sessions saved by rc.1 may still be waiting for the old manual opening action.
+function currentPhase(state) {
+  return state.question && state.phase === "waiting" ? "open" : state.phase;
+}
+
 // Every writer on a session takes the same row lock; the socket layer provides
 // FIFO ordering. Buzzer traffic does not invalidate the host's control version.
 async function lock(tx, sessionId) {
   const [game] =
     await tx.$queryRaw`SELECT id, status, version, state FROM "GameSession" WHERE id = ${sessionId} FOR UPDATE`;
   check(game, "Сессия не найдена");
+  game.state.phase = currentPhase(game.state);
   return game;
 }
 
@@ -587,10 +594,11 @@ async function snapshot(db, sessionId) {
         },
       });
       const { decision, ...s } = game.state;
-      const queue = await attempts(tx, s.roundId);
+      s.phase = currentPhase(s);
+      const queue = s.question ? await attempts(tx, s.roundId) : [];
       const scores = await tx.scoreEvent.findMany({
         where: { sessionId },
-        select: { teamId: true, delta: true, round: { select: { quizId: true } } },
+        select: { id: true, teamId: true, delta: true, round: { select: { quizId: true } } },
       });
       const teams = game.access.map((t) => {
         const own = scores.filter((r) => r.teamId === t.teamId);
@@ -606,6 +614,7 @@ async function snapshot(db, sessionId) {
       });
       const current = s.phase === "answering" && queue.find((r) => r.status === "pending");
       const winner = queue.some((r) => r.status === "correct");
+      const awardedPoints = winner ? scores.find((e) => e.id === decision?.scoreId)?.delta ?? 0 : 0;
       return {
         ...s,
         id: game.id,
@@ -615,12 +624,13 @@ async function snapshot(db, sessionId) {
         teams,
         currentTeamId: current ? current.access.teamId : null,
         canUndo: Boolean(decision),
+        awardedPoints,
         topics: await topics(tx),
         queue: queue.map((r) => ({
           teamId: r.access.teamId,
           position: r.position,
           delay: Math.max(0, r.receivedAt - queue[0].receivedAt),
-          status: winner && r.status === "pending" ? "blocked" : r.status,
+          status: (winner || s.phase === "revealed") && r.status === "pending" ? "blocked" : r.status,
         })),
       };
     },

@@ -149,7 +149,7 @@ export default function GameDisplay() {
   const results = view.results;
   const progress = view.quiz && view.question && !results;
   const caption = finished ? "Игра завершена" : view.testing ? "Проверка кнопок" :
-    view.status === "paused" ? "Пауза" : view.phase === "waiting" && view.question ? "Ожидайте сигнала ведущего" :
+    view.status === "paused" ? "Пауза" : view.phase === "closed" ? "Приём завершён" :
     view.question ? "Ожидайте следующего вопроса" : "Ожидайте начала вопроса";
   return (
     <main className={"game " + styles.screen}>
@@ -172,7 +172,7 @@ export default function GameDisplay() {
             ОТВЕЧАЕТ КОМАНДА
             <b style={{ "--team": current.color } as React.CSSProperties}>{current.name}</b>
           </>
-        ) : view.phase === "open" ? "Принимаем ответы" : caption}
+        ) : view.phase === "open" ? "Ожидаем ответы команд" : caption}
       </footer>
     </main>
   );

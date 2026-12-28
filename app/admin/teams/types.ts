@@ -50,6 +50,7 @@ export type Session = Summary & {
   results: string | null;
   currentTeamId: string | null;
   canUndo: boolean;
+  awardedPoints: number;
   queue: { teamId: string; position: number; delay: number; status: string }[];
   displayOnline: boolean;
   displayUrl: string;

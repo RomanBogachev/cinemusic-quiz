@@ -99,8 +99,8 @@ test(
     await assert.rejects(run(db, check.actor, check.cmd), /сменился/);
     const first = input(teamIds[0], (await read()).roundId);
     const second = input(teamIds[1], first.cmd.roundId);
-    await assert.rejects(run(db, first.actor, first.cmd), /закрыт/);
-    await act("open");
+    assert.equal((await read()).phase, "open");
+    await assert.rejects(act("next"), /проверьте/);
     await assert.rejects(run(db, { ...first.actor, device: "other" }, first.cmd), /доступа/);
     const batch = await runBuzzBatch(db, [first, second, first]);
     assert.deepEqual(
@@ -131,7 +131,8 @@ test(
     assert.equal((await read()).phase, "revealed");
     await act("addQuiz", { topicId: topic.id, points: 3 });
     await act("next");
-    await act("open");
+    assert.equal((await read()).phase, "open");
+    assert.deepEqual((await read()).queue, []);
     await assert.rejects(run(db, first.actor, first.cmd), /сменился/);
     const another = input(teamIds[1], (await read()).roundId);
     await run(db, another.actor, another.cmd);
@@ -143,6 +144,10 @@ test(
     assert.equal(scores.sessionPoints, 3);
     assert.equal(scores.quizPoints, 3);
     assert.equal(scores.points, 3);
+    assert.equal(recovered.awardedPoints, 3);
+    await act("next");
+    assert.equal((await read()).phase, "completed");
+    assert.deepEqual((await read()).queue, []);
     await act("finish");
     await assert.rejects(run(db, another.actor, another.cmd), /доступа/);
     const next = await send("createSession", { name: "Тест", teamIds, quizzes });
@@ -160,6 +165,48 @@ test(
     assert.equal(entry.sessions, 1);
     assert.equal(entry.quizzes, 2);
     assert.equal(entry.correct, 1);
+
+    // No answer, reveal with pending teams, then release the next round automatically.
+    const empty = await send("createSession", {
+      name: "Без победителя",
+      teamIds,
+      quizzes: [...quizzes, ...quizzes, ...quizzes],
+    });
+    const readEmpty = () => snapshot(db, empty.sessionId);
+    const step = async (type: string, fields = {}) =>
+      send(type, { sessionId: empty.sessionId, version: (await readEmpty()).version, ...fields });
+    await db.teamAccess.updateMany({
+      where: { sessionId: empty.sessionId },
+      data: { device: "test-device" },
+    });
+    const press = async (teamId: string) => {
+      const job = input(teamId, (await readEmpty()).roundId);
+      return run(db, { ...job.actor, sessionId: empty.sessionId }, job.cmd);
+    };
+    await step("start");
+    await step("reveal");
+    await assert.rejects(press(teamIds[0]), /закрыт/);
+    await step("next");
+    await press(teamIds[0]);
+    await step("reveal");
+    assert.equal((await readEmpty()).queue[0].status, "blocked");
+    await assert.rejects(press(teamIds[1]), /закрыт/);
+    await step("next");
+    await press(teamIds[0]);
+    await step("correct", { teamId: teamIds[0] });
+    await assert.rejects(press(teamIds[1]), /закрыт/);
+    await step("undo");
+    assert.equal((await press(teamIds[1])).position, 2);
+    await step("wrong", { teamId: teamIds[0] });
+    await step("wrong", { teamId: teamIds[1] });
+    await step("reveal");
+    assert.equal((await readEmpty()).awardedPoints, 0);
+    assert.deepEqual(
+      (await readEmpty()).teams.map((team: { sessionPoints: number }) => team.sessionPoints),
+      [0, 0],
+    );
+    await step("next");
+    await step("finish");
   },
 );
 
@@ -221,7 +268,7 @@ test(
     const playing = (await read()).media;
     assert.equal(playing.muted, true);
     await assert.rejects(act("media", { action: "unmute" }), /Звук/);
-    await act("open");
+    assert.equal((await read()).phase, "open");
     await act("pause");
     const actor = { role: "team", sessionId, teamId, device: "device", secret: access.secret };
     const cmd = { type: "buzz", roundId: (await read()).roundId, id: randomUUID() };

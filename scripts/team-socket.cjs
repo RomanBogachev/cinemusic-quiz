@@ -107,7 +107,8 @@ function project(state, actor) {
       ...base,
       team: clean(teams.find((t) => t.id === id)),
       testCount: state.tests?.[id] || 0,
-      buzz: buzz ? { position: buzz.position, status: buzz.status } : null,
+      buzz: buzz ? { position: buzz.position, status: buzz.status,
+        awardedPoints: buzz.status === "correct" ? state.awardedPoints : 0 } : null,
       isCurrent: currentTeamId === id,
     };
   }

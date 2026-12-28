@@ -1,19 +1,28 @@
+import {
+  Check,
+  X,
+  Eye,
+  ArrowRight,
+  Play,
+  Pause,
+  Square,
+  Undo2,
+  Volume2,
+  VolumeX,
+  Bell,
+  Users,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getCategoryDisplayName } from "@/lib/categories";
 import { Badge, Connection } from "./shared";
 import type { Actions, Session } from "./types";
 type Props = { game: Session; actions: Actions };
 const labels: Record<string, string> = {
-  waiting: "До открытия",
-  open: "Приём открыт",
-  answering: "Приём открыт",
-  closed: "Приём закрыт",
-  revealed: "Ответ раскрыт",
+  pending: "Ожидает очереди",
   wrong: "Неправильно",
   correct: "Правильно",
-  blocked: "Закрыто",
-  cancelled: "Решение отменено",
-  pending: "В очереди",
+  blocked: "Вопрос завершён",
+  cancelled: "Вопрос завершён",
 };
 
 function Player({ game: g, actions: { run, busy } }: Props) {
@@ -106,16 +115,19 @@ function Player({ game: g, actions: { run, busy } }: Props) {
           data-key="p"
           onClick={() => cmd(playing ? "pause" : "play")}
         >
-          {playing ? "Пауза ⟨P⟩" : "Играть ⟨P⟩"}
+          {playing ? <Pause size={17} /> : <Play size={17} />}
+          {playing ? "Пауза" : "Воспроизвести"}
+          <kbd aria-hidden="true">P</kbd>
         </button>
         <button className="btn" disabled={busy} onClick={() => cmd("stop")}>
-          Стоп
+          <Square size={15} /> Стоп
         </button>
         <button
           className="btn"
           disabled={busy || locked}
           onClick={() => cmd(muted ? "unmute" : "mute")}
         >
+          {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           {muted ? "Включить звук" : "Без звука"}
         </button>
       </div>
@@ -128,7 +140,7 @@ function Queue({ game: g, actions: { run, busy } }: Props) {
   const audio = useRef<AudioContext | null>(null);
   const last = useRef(g.queue.length ? g.roundId : "");
   const [lock, set] = useState(0);
-  const [alert, show] = useState(false);
+
   useEffect(
     () => () => {
       void audio.current?.close();
@@ -139,7 +151,7 @@ function Queue({ game: g, actions: { run, busy } }: Props) {
   useEffect(() => {
     if (!first || last.current === g.roundId) return;
     last.current = g.roundId;
-    show(true);
+
     const ctx = audio.current;
     if (sound && ctx) {
       const note = ctx.createOscillator(),
@@ -151,22 +163,144 @@ function Queue({ game: g, actions: { run, busy } }: Props) {
       note.start();
       note.stop(ctx.currentTime + 0.25);
     }
-    const timer = setTimeout(() => show(false), 2300);
-    return () => {
-      clearTimeout(timer);
-      show(false);
-    };
   }, [first, g.roundId, sound]);
   function decide(type: string) {
     if (Date.now() < lock) return;
     set(Date.now() + 500);
     void run(type, { teamId: g.currentTeamId });
   }
+  const revealed = g.phase === "revealed";
+  const winner = g.queue.find((b) => b.status === "correct");
+  const current = g.teams.find((t) => t.id === g.currentTeamId);
+  const scored = g.teams.find((t) => t.id === winner?.teamId);
+  const points = g.awardedPoints;
+  const paused = g.status === "paused";
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const node = list.current?.querySelector<HTMLElement>(
+      '[aria-current="true"]',
+    );
+    if (node && list.current) {
+      const offset = node.offsetTop - list.current.scrollTop;
+      if (offset < 0 || offset + node.offsetHeight > list.current.clientHeight)
+        list.current.scrollTop = node.offsetTop;
+    }
+  }, [g.currentTeamId]);
   return (
-    <section className="panel host-card">
-      <div className="host-line justify-between">
-        <h2>Очередь ответов</h2>
-        <label className="host-line text-muted">
+    <section className="panel host-card host-control">
+      <div className="host-round-state" aria-live="polite" aria-atomic="true">
+        <div>
+          {paused ? (
+            <strong>Игра на паузе</strong>
+          ) : scored ? (
+            <>
+              <span className="text-success">Правильно · +{points}</span>
+              <strong>
+                <Badge team={scored} />
+              </strong>
+              <span className="text-muted">
+                Всего {scored.points} очк. · За игру {scored.sessionPoints}
+              </span>
+            </>
+          ) : current ? (
+            <>
+              <span className="host-gold">Отвечает</span>
+              <strong>
+                <Badge team={current} />
+              </strong>
+              <Connection team={current} />
+            </>
+          ) : (
+            <>
+              <strong>
+                {revealed
+                  ? "Ответ раскрыт"
+                  : g.phase === "closed"
+                    ? "Все попытки использованы"
+                    : "Ожидаем ответы команд"}
+              </strong>
+              <span className="text-muted">
+                {revealed || g.phase === "closed"
+                  ? "Без начисления очков"
+                  : "Доступно попыток · " + (g.teams.length - g.queue.length)}
+              </span>
+            </>
+          )}
+        </div>
+        {g.canUndo && (
+          <button
+            className="btn host-undo"
+            disabled={busy}
+            onClick={() => {
+              if (
+                !revealed ||
+                confirm(
+                  "Отменить последнее решение? Ответ останется раскрытым.",
+                )
+              )
+                void run("undo", { confirm: true });
+            }}
+          >
+            <Undo2 size={18} />
+            Отменить решение
+          </button>
+        )}
+      </div>
+      <div className="host-actions host-judge">
+        <button
+          className="btn host-yes"
+          data-key="y"
+          disabled={busy || !current}
+          onClick={() => decide("correct")}
+        >
+          <Check />
+          Правильно <kbd aria-hidden="true">Y</kbd>
+        </button>
+        <button
+          className="btn host-no"
+          data-key="n"
+          disabled={busy || !current}
+          onClick={() => decide("wrong")}
+        >
+          <X />
+          Неправильно <kbd aria-hidden="true">N</kbd>
+        </button>
+      </div>
+      <div className="host-actions">
+        {revealed ? (
+          <span className="host-shown">
+            <Eye size={18} />
+            Ответ раскрыт
+          </span>
+        ) : (
+          <button
+            className="btn host-reveal"
+            data-key="r"
+            disabled={busy}
+            onClick={() => run("reveal")}
+          >
+            <Eye size={18} />
+            Показать ответ<kbd aria-hidden="true">R</kbd>
+          </button>
+        )}
+        <button
+          className="btn host-next"
+          data-key="a"
+          disabled={busy || (!revealed && !winner)}
+          onClick={() => run("next")}
+        >
+          <ArrowRight size={18} />
+          Следующий вопрос<kbd aria-hidden="true">A</kbd>
+        </button>
+      </div>
+      <div className="host-line justify-between host-queue-heading">
+        <h2>
+          Очередь{" "}
+          <span className="text-muted">
+            {g.queue.length} / {g.teams.length}
+          </span>
+        </h2>
+        <label className="host-line text-muted cursor-pointer">
           <input
             type="checkbox"
             checked={sound}
@@ -178,116 +312,62 @@ function Queue({ game: g, actions: { run, busy } }: Props) {
               toggle(e.target.checked);
             }}
           />
-          Сигнал
+          <Bell size={16} /> Сигнал
         </label>
       </div>
-      {!g.queue.length && <p className="text-muted">Нажатий пока нет</p>}
-      {g.queue.every((b) => b.status === "wrong") &&
-        g.queue.length === g.teams.length && (
-          <p className="text-orange-300">Все попытки использованы</p>
-        )}
-      {g.queue.map((b) => {
-        const team = g.teams.find((t) => t.id === b.teamId)!;
-        const current = b.teamId === g.currentTeamId;
-        return (
-          <div
-            key={team.id}
-            className="host-buzz"
-            style={{ borderColor: current ? team.color : undefined }}
-          >
-            <div className="host-line justify-between">
-              <strong>
-                {b.position}. <Badge team={team} />
-              </strong>
-              <small>+{(b.delay / 1000).toFixed(3)} с</small>
-            </div>
-            <div className="host-line justify-between">
-              <small
-                className={
-                  b.status === "correct"
-                    ? "text-success"
-                    : b.status === "wrong"
-                      ? "text-danger"
-                      : "text-orange-300"
-                }
-              >
-                {current ? "Отвечает" : labels[b.status]}
-              </small>
-              <Connection team={team} />
-            </div>
-            {current && (
-              <div className="host-line mt-2">
-                <button
-                  className="btn host-yes"
-                  data-key="y"
-                  disabled={busy}
-                  onClick={() => decide("correct")}
+      {!g.queue.length && (
+        <div className="host-empty">
+          <Users size={20} />
+          Нажатий пока нет
+        </div>
+      )}
+      <ol className="host-list" ref={list} aria-label="Очередь ответов">
+        {g.queue.map((b) => {
+          const team = g.teams.find((t) => t.id === b.teamId)!;
+          const active = team.id === g.currentTeamId;
+          return (
+            <li
+              key={team.id}
+              className="host-buzz"
+              aria-current={active}
+              style={{ borderColor: active ? team.color : undefined }}
+            >
+              <span className="host-rank">{b.position}</span>
+              <div>
+                <Badge team={team} />
+                <small
+                  className={
+                    active
+                      ? "host-gold"
+                      : b.status === "correct"
+                        ? "text-success"
+                        : b.status === "wrong"
+                          ? "text-danger"
+                          : "text-muted"
+                  }
                 >
-                  Правильно ⟨Y⟩
-                </button>
-                <button
-                  className="btn host-no"
-                  data-key="n"
-                  disabled={busy}
-                  onClick={() => decide("wrong")}
-                >
-                  Неправильно ⟨N⟩
-                </button>
+                  {active ? "Отвечает" : labels[b.status]}
+                </small>
               </div>
-            )}
-          </div>
-        );
-      })}
-      {alert && (
-        <strong role="status" className="host-first">
-          Первыми нажали ·{" "}
-          {g.teams.find((t) => t.id === g.queue[0]?.teamId)?.name}
-        </strong>
-      )}
-      {g.canUndo && (
-        <button
-          className="btn"
-          disabled={busy}
-          onClick={() => {
-            if (
-              g.phase !== "revealed" ||
-              confirm("Отменить последнее решение? Ответ останется раскрытым.")
-            )
-              void run("undo", { confirm: true });
-          }}
-        >
-          Отменить решение
-        </button>
-      )}
+              <div className="text-right">
+                <small>
+                  {b.delay > 0 ? "+" : ""}
+                  {b.delay} мс
+                </small>
+                <Connection team={team} />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
 
 export function Round({ game: g, actions }: Props) {
-  const { run, busy } = actions;
   const q = g.question!,
     quiz = g.quizzes[g.quizIndex];
-  const opened = ["open", "answering"].includes(g.phase);
-  const revealed = g.phase === "revealed";
-  const available =
-    !revealed &&
-    !g.queue.some((b) => b.status === "correct") &&
-    (g.queue.length < g.teams.length ||
-      g.queue.some((b) => b.status === "pending"));
-  const disabled = busy || g.status === "paused";
-  function advance(skip: boolean) {
-    const unchecked = g.queue.some((b) => b.status === "pending");
-    if (
-      (unchecked || skip) &&
-      !confirm(
-        skip
-          ? "Завершить текущий квиз?"
-          : "Перейти дальше без проверки оставшихся ответов?",
-      )
-    )
-      return;
-    void run(skip ? "skipQuiz" : "next", { confirm: unchecked || skip });
-  }
+  const disabled = actions.busy || g.status === "paused";
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
@@ -313,18 +393,13 @@ export function Round({ game: g, actions }: Props) {
   }, []);
   const controls = { game: g, actions: { ...actions, busy: disabled } };
   return (
-    <div className="host-columns">
+    <div className="host-columns host-round">
       <section className="panel host-card">
         <div className="host-line justify-between">
           <p className="text-muted">
             {getCategoryDisplayName(quiz.category)} · Вопрос{" "}
             {g.questionIndex + 1} / {quiz.count} · {quiz.points} очк.
           </p>
-          <strong
-            className={opened && !disabled ? "text-success" : "host-gold"}
-          >
-            {g.status === "paused" ? "Пауза" : labels[g.phase]}
-          </strong>
         </div>
         <h2>{quiz.title}</h2>
         {q.mediaType === "image" ? ( // eslint-disable-next-line @next/next/no-img-element
@@ -341,41 +416,6 @@ export function Round({ game: g, actions }: Props) {
         <p className="host-gold text-lg">
           Ответ · <strong>{q.answer}</strong>
         </p>
-        <div className="host-line">
-          <button
-            className={opened ? "btn" : "btn btn-primary"}
-            disabled={disabled || (!opened && !available)}
-            onClick={() => run(opened ? "close" : "open")}
-          >
-            {opened ? "Закрыть приём" : "Открыть приём"}
-          </button>
-          <button
-            className="btn"
-            data-key="r"
-            disabled={disabled || revealed}
-            onClick={() => {
-              if (!g.currentTeamId || confirm("Раскрыть ответ до проверки?"))
-                void run("reveal");
-            }}
-          >
-            Показать ответ ⟨R⟩
-          </button>
-          <button
-            className="btn"
-            data-key="a"
-            disabled={disabled}
-            onClick={() => advance(false)}
-          >
-            Следующий вопрос ⟨A⟩
-          </button>
-          <button
-            className="studio-link"
-            disabled={disabled}
-            onClick={() => advance(true)}
-          >
-            Завершить квиз
-          </button>
-        </div>
       </section>
       <Queue {...controls} />
     </div>

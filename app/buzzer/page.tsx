@@ -50,35 +50,35 @@ type TeamView = {
   testCount: number;
   isCurrent: boolean;
   team: { name: string; color: string; points: number };
-  buzz: { position: number; status: string } | null;
+  buzz: { position: number; status: string; awardedPoints: number } | null;
 };
 
 function indicator(state: TeamView | null, connected: boolean, pending: boolean) {
   if (!state) return { text: "Подключение к игре", icon: Hourglass };
-  if (state.status === "completed" || state.status === "cancelled") return { text: "Игра завершена", icon: Trophy };
-  if (!connected) return { text: "Переподключение", icon: WifiOff, tone: "lost" };
+  if (state.status === "completed" || state.status === "cancelled") return { text: "ИГРА ЗАВЕРШЕНА", icon: Trophy };
+  if (!connected) return { text: "ПЕРЕПОДКЛЮЧЕНИЕ", icon: WifiOff, tone: "lost" };
   if (state.status === "paused") return { text: "Пауза", icon: Clock3 };
-  if (state.buzz?.status === "correct") return { text: "ПРАВИЛЬНО", icon: Check, tone: "correct" };
+  if (state.buzz?.status === "correct") return { text: "ПРАВИЛЬНО · +" + state.buzz.awardedPoints, icon: Check, tone: "correct" };
   if (state.buzz?.status === "wrong") return { text: "НЕПРАВИЛЬНО", icon: X, tone: "wrong" };
-  if (state.buzz?.status === "blocked") return { text: "Ответ принят другой командой", icon: Clock3 };
+
   const playable = state.status === "active" && ["open", "answering"].includes(state.phase);
   if (playable && state.isCurrent) return { text: "ВАШ ОТВЕТ", icon: Hand, tone: "active" };
   if (playable && state.buzz) return { text: "ВЫ В ОЧЕРЕДИ · №" + state.buzz.position, icon: Clock3, tone: "queue" };
   if (playable || (state.testing && state.status === "lobby")) {
-    if (pending) return { text: "Регистрация нажатия", icon: Hourglass };
+    if (pending) return { text: "РЕГИСТРАЦИЯ", icon: Hourglass };
     return { text: "ОТВЕТИТЬ", icon: CircleDot, tone: "ready" };
   }
   return {
     text: ["closed", "revealed", "completed"].includes(state.phase)
-      ? "Ожидайте следующего вопроса" : "Ожидайте начала вопроса",
+      ? "СЛЕДУЮЩИЙ ВОПРОС" : "Ожидаем начала игры",
     icon: Clock3,
   };
 }
 
 export default function BuzzerPage() {
-  const { state, connected, error, send, rtt } = useGame<TeamView>("team");
+  const { state, connected, error, send } = useGame<TeamView>("team");
   const view: TeamView | null = state;
-  const [pending, setPending] = useState(false);
+  const [pendingRound, setPendingRound] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
   const finished = view?.status === "completed" || view?.status === "cancelled";
@@ -86,24 +86,26 @@ export default function BuzzerPage() {
   const held = useScreenLock(active);
   const { text, icon: Icon, tone } = !view && error
     ? { text: "Нет подключения", icon: WifiOff, tone: "lost" }
-    : indicator(view, connected, pending);
+    : indicator(view, connected, pendingRound !== null && pendingRound === view?.roundId);
   const ready = tone === "ready";
   useEffect(() => {
     setNotice("");
-  }, [connected, view?.roundId, view?.testing]);
+    setPendingRound(null);
+  }, [connected, view?.roundId, view?.testing, view?.buzz?.position, view?.testCount]);
   async function buzz() {
     if (!ready || busy.current || !view) return;
     busy.current = true;
-    setPending(true);
+    setPendingRound(view.roundId);
     setNotice("");
     try {
       await send({ type: "buzz", roundId: view.roundId });
       navigator.vibrate?.(45);
     } catch (reason) {
+      setPendingRound(null);
       setNotice(reason instanceof Error ? reason.message : "Нет подтверждения нажатия");
     } finally {
       busy.current = false;
-      setPending(false);
+      // Keep registration locked until the authoritative snapshot arrives.
     }
   }
   useEffect(() => {
@@ -120,7 +122,6 @@ export default function BuzzerPage() {
       <header>
         <div className={styles.connection} data-connected={connected}>
           {finished ? "Игра завершена" : connected ? "Подключено" : view ? "Нет связи" : "CinemaMusic Quiz"}
-          {active && rtt > 0 && " · " + Math.round(rtt) + " мс"}
         </div>
         {view && <>
           <h1>{view.team.name}</h1>
@@ -146,7 +147,7 @@ export default function BuzzerPage() {
       <footer>
         {view?.testing && active && <strong aria-live="polite">Проверка кнопок · Принято {view.testCount || 0}</strong>}
         {!finished && (error || notice) && <p role="alert">{error || notice}</p>}
-        {active && <p>{held ? "Экран остаётся включённым" : "Экран может погаснуть. Отключите автоблокировку в настройках устройства."}</p>}
+        {active && !held && !view?.testing && <p>Экран может погаснуть</p>}
       </footer>
     </main>
   );
