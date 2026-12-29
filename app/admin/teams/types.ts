@@ -1,3 +1,4 @@
+import type { DisplayStatus } from "@/lib/useGame";
 import type { Question } from "@prisma/client";
 export type Team = { id: string; name: string; color: string; points: number };
 export type Member = Team & {
@@ -49,10 +50,21 @@ export type Session = Summary & {
   tests: Record<string, number>;
   results: string | null;
   currentTeamId: string | null;
+  winnerTeamId: string | null;
+  wrongTeamId: string | null;
+  quiz: {
+    title: string;
+    coverImage?: string | null;
+    count: number;
+    points: number;
+  } | null;
   canUndo: boolean;
   awardedPoints: number;
   queue: { teamId: string; position: number; delay: number; status: string }[];
   displayOnline: boolean;
+  displayStatus: DisplayStatus | null;
+  displaySeen: boolean;
+  displayRtt: number | null;
   displayUrl: string;
   media: {
     id: string;
@@ -60,6 +72,7 @@ export type Session = Summary & {
     position?: number;
     duration?: number;
     muted: boolean;
+    volume?: number;
     at: number;
   } | null;
 };

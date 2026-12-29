@@ -30,7 +30,7 @@ const hostOps = {
 };
 const gameOps = {
   lobby: {},
-  start: {},
+  start: { intro: z.boolean().optional() },
   pause: {},
   resume: {},
   cancel: {},
@@ -53,7 +53,8 @@ const gameOps = {
   reveal: {},
   results: { mode: z.enum(["quiz", "session", "total"]).nullable() },
   media: {
-    action: z.enum(["play", "pause", "stop", "seek", "mute", "unmute"]),
+    action: z.enum(["play", "pause", "stop", "seek", "mute", "unmute", "volume"]),
+    volume: z.number().finite().min(0).max(1).optional(),
     position: z.number().finite().nonnegative().max(86400).optional(),
     duration: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(10)]).optional(),
   },
@@ -178,6 +179,7 @@ async function addQuiz(tx, sessionId, { topicId, points }) {
     id: quiz.id,
     topicId,
     title: topic.title,
+    coverImage: topic.coverImage,
     category: topic.quizType.type,
     points,
     count: questions.length,
@@ -218,9 +220,15 @@ async function createSession(tx, adminId, c) {
 function mediaState(q, old, c, at = Date.now()) {
   check(["video", "audio"].includes(q.mediaType));
   const duration = c.duration ?? old?.duration ?? 5;
+  const muted = c.action === "mute" || (c.action !== "unmute" && (old?.muted ?? q.videoMuted ?? false));
+  const volume = c.volume ?? old?.volume ?? 1;
   let position = old?.position ?? 0;
   if (old?.action === "play") position += Math.max(0, at - old.at) / 1000;
   const length = q.mediaType === "audio" ? duration : (q.videoEnd ?? Infinity) - (q.videoStart ?? 0);
+  // Gain changes update the clock but never issue another play command.
+  if (old && ["mute", "unmute", "volume"].includes(c.action)) {
+    return { ...old, muted, volume, position: Math.min(position, length), at };
+  }
   let action = old?.action ?? "stop";
   if (position >= length) {
     action = "stop";
@@ -228,13 +236,14 @@ function mediaState(q, old, c, at = Date.now()) {
   }
   if (["play", "pause", "stop"].includes(c.action)) action = c.action;
   if (old?.duration !== duration) position = 0;
-  const muted = c.action === "mute" || (c.action !== "unmute" && (old?.muted ?? q.videoMuted));
+  if (c.action === "seek" && action === "stop") action = "pause";
   return {
     id: randomUUID(),
     action,
     duration,
     position: c.action === "stop" ? 0 : Math.min(c.position ?? position, length),
     muted,
+    volume,
     at,
   };
 }
@@ -249,16 +258,23 @@ async function advance(tx, game, c) {
         "Сначала проверьте ответ или покажите правильный ответ",
       );
     }
-    if (c.type === "skipQuiz") check(c.confirm, "Подтвердите завершение квиза");
     await tx.gameRound.update({ where: { id: s.roundId }, data: { status: "completed" } });
   }
-  const end = !s.question || c.type === "skipQuiz" || s.questionIndex + 1 >= s.quizzes[s.quizIndex].count;
+  const entering = s.phase === "intro" && c.type === "next";
+  const end = !entering && (!s.question || c.type === "skipQuiz" || s.questionIndex + 1 >= s.quizzes[s.quizIndex].count);
   if (end && s.quizIndex + 1 === s.quizzes.length) {
     check(s.question, "Добавьте следующий квиз или завершите сессию");
     Object.assign(s, { phase: "completed", question: null, media: null, decision: null, results: "session" });
     return;
   }
   if (end) s.quizIndex++;
+  if (end && s.intro) {
+    Object.assign(s, {
+      phase: "intro", roundId: randomUUID(), questionIndex: -1, question: null,
+      media: null, decision: null, results: null, testing: false,
+    });
+    return;
+  }
   s.questionIndex = end ? 0 : s.questionIndex + 1;
   const quizId = s.quizzes[s.quizIndex].id;
   const quiz = await tx.gameQuiz.findUniqueOrThrow({ where: { id: quizId } });
@@ -348,6 +364,12 @@ async function judge(tx, game, adminId, c) {
         : "open";
 }
 
+function pauseMedia(s) {
+  if (s.media?.action === "play") {
+    s.media = mediaState(s.question, s.media, { action: "pause", position: s.media.checkpoint });
+  }
+}
+
 async function control(tx, game, adminId, c) {
   const s = game.state;
   const status = game.status;
@@ -377,10 +399,12 @@ async function control(tx, game, adminId, c) {
     }
     case "start":
       check(status === "lobby");
+      s.intro = c.intro === true;
       game.status = "active";
       return advance(tx, game, c);
     case "pause":
       check(status === "active");
+      pauseMedia(s);
       game.status = "paused";
       return;
     case "resume":
@@ -416,11 +440,14 @@ async function control(tx, game, adminId, c) {
       s.quizzes.splice(c.to, 0, ...s.quizzes.splice(c.index, 1));
       return;
     case "results":
+      check(["active", "paused"].includes(status));
+      if (c.mode) pauseMedia(s);
       s.results = c.mode;
       return;
   }
+  check(!s.results || (s.phase === "completed" && c.type === "next"), "Сначала вернитесь к вопросу");
   if (c.type === "media") {
-    check(["paused", "active"].includes(status) && s.question);
+    check(status === "active" && s.question);
     const q = s.question;
     const locked =
       q.mediaType === "video" && q.videoMuted && !(q.videoUnmuteOnAnswer && s.phase === "revealed");
@@ -429,6 +456,7 @@ async function control(tx, game, adminId, c) {
     return;
   }
   check(status === "active");
+  if (c.type === "skipQuiz") check(c.confirm, "Подтвердите завершение квиза");
   if (c.type === "next" || c.type === "skipQuiz") return advance(tx, game, c);
   check(s.question);
   if (c.type === "close") {
@@ -438,7 +466,7 @@ async function control(tx, game, adminId, c) {
     check(s.phase !== "revealed");
     s.phase = "revealed";
     if (s.question.mediaType === "video" && s.question.videoMuted && s.question.videoUnmuteOnAnswer) {
-      s.media = { ...mediaState(s.question, null, { action: "play" }), muted: false };
+      s.media = { ...mediaState(s.question, null, { action: "play", volume: s.media?.volume }), muted: false };
     }
   } else {
     await judge(tx, game, adminId, c);
@@ -505,6 +533,7 @@ async function runBuzzBatch(db, batch) {
       if (cmd.roundId !== s.roundId) return invalid("Этот вопрос уже сменился");
       if (previous.some((p) => p.clientId === cmd.id && p.accessId === member.id))
         return invalid("Событие другого вопроса");
+      if (s.results) return invalid("Приём ответов закрыт");
       if (testing) {
         s.tests[actor.teamId] = (s.tests[actor.teamId] ?? 0) + 1;
         return { sessionId, position: s.tests[actor.teamId] };
@@ -623,6 +652,7 @@ async function snapshot(db, sessionId) {
         version: game.version,
         teams,
         currentTeamId: current ? current.access.teamId : null,
+        wrongTeamId: queue.find((r) => r.id === decision?.buzzId && r.status === "wrong")?.access.teamId ?? null,
         canUndo: Boolean(decision),
         awardedPoints,
         topics: await topics(tx),
@@ -676,4 +706,18 @@ async function catalog(db) {
   return { teams, sessions, history, topics: available };
 }
 
-module.exports = { run, runBuzzBatch, catalog, snapshot, mediaState, publicQuestion };
+// Save progress without invalidating the host version or changing playback intent.
+async function rememberPosition(db, sessionId, roundId, mediaId, position) {
+  if (!Number.isFinite(position) || position < 0 || position > 86400) return;
+  await db.$transaction(async (tx) => {
+    const { state: s, status } = await lock(tx, sessionId);
+    if (status !== "active" || s.roundId !== roundId || !s.media || s.media.id !== mediaId) return;
+    if (s.media.action !== "play" || s.media.checkpoint === position) return;
+    const q = s.question;
+    const limit = q.mediaType === "audio" ? s.media.duration : (q.videoEnd ?? Infinity) - (q.videoStart ?? 0);
+    s.media.checkpoint = Math.min(position, limit);
+    await tx.gameSession.update({ where: { id: sessionId }, data: { state: s } });
+  });
+}
+
+module.exports = { rememberPosition, run, runBuzzBatch, catalog, snapshot, mediaState, publicQuestion };

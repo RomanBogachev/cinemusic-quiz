@@ -47,6 +47,7 @@ type TeamView = {
   phase: string;
   roundId: string | null;
   testing: boolean;
+  results: boolean;
   testCount: number;
   isCurrent: boolean;
   team: { name: string; color: string; points: number };
@@ -57,6 +58,8 @@ function indicator(state: TeamView | null, connected: boolean, pending: boolean)
   if (!state) return { text: "Подключение к игре", icon: Hourglass };
   if (state.status === "completed" || state.status === "cancelled") return { text: "ИГРА ЗАВЕРШЕНА", icon: Trophy };
   if (!connected) return { text: "ПЕРЕПОДКЛЮЧЕНИЕ", icon: WifiOff, tone: "lost" };
+  if (state.results) return { text: "Результаты", icon: Trophy };
+  if (state.phase === "intro") return { text: "Скоро первый вопрос", icon: Hourglass };
   if (state.status === "paused") return { text: "Пауза", icon: Clock3 };
   if (state.buzz?.status === "correct") return { text: "ПРАВИЛЬНО · +" + state.buzz.awardedPoints, icon: Check, tone: "correct" };
   if (state.buzz?.status === "wrong") return { text: "НЕПРАВИЛЬНО", icon: X, tone: "wrong" };

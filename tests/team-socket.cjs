@@ -57,7 +57,8 @@ async function connect(hello, auth = false) {
     if (msg.type === "state") {
       client.state = msg.state;
       client.states.push([performance.now(), msg.state]);
-    } else if (msg.type === "denied") client.denied = true;
+    } else if (msg.type === "telemetry") client.telemetry = msg.status;
+    else if (msg.type === "denied") client.denied = true;
     else if (msg.type === "ack") client.acks.set(msg.id, { ...msg, time: performance.now() });
   });
   await once(ws, "open");
@@ -78,7 +79,7 @@ async function exercise(n, sessionId) {
     await until(() => h.state.version > version);
   };
   const displayLogin = { role: "display", token: h.state.displayUrl.split("#")[1] };
-  const display = await connect(displayLogin);
+  let display = await connect(displayLogin);
   const logins = h.state.teams.map((t) => ({
     role: "team",
     token: t.url.split("#")[1],
@@ -91,8 +92,45 @@ async function exercise(n, sessionId) {
     assert((await connect({ ...logins[0], token: logins[0].token + "x" })).denied);
     assert((await connect({ ...logins[0], role: "display" })).denied);
     const readonly = await connect(displayLogin);
+    await until(() => display.denied);
+    assert((await connect({ ...displayLogin, device: randomUUID(), resume: true })).denied);
+    assert((await connect({ ...displayLogin, role: "team", device: randomUUID() })).denied);
     readonly.send({ type: "start", id: randomUUID(), sessionId, version: 0 });
     await until(() => readonly.denied);
+    for (const type of ["correct", "adjust", "buzz"]) {
+      const intruder = await connect(displayLogin);
+      intruder.send({ type, id: randomUUID(), sessionId, version: 0, teamId: h.state.teams[0].id, delta: 1 });
+      await until(() => intruder.denied);
+    }
+    await act("rotate", { teamId: null });
+    assert((await connect(displayLogin)).denied);
+    displayLogin.token = h.state.displayUrl.split("#")[1];
+    display = await connect(displayLogin);
+    const status = {
+      active: true,
+      wakeLock: false,
+      fullscreen: true,
+      muted: false,
+      playback: "ready",
+      roundId: display.state.roundId,
+      mediaId: null,
+      position: 0,
+      duration: 0,
+      volume: 1,
+    };
+    display.send({ type: "displayStatus", version: display.state.version, status });
+    await until(() => h.telemetry?.active);
+    const reconnect = randomUUID();
+    h.send({ type: "reconnectDisplay", sessionId, version: h.state.version, id: reconnect });
+    await until(() => h.acks.has(reconnect) && display.ws.readyState === WS.CLOSED && !h.state.displayOnline);
+    assert(!h.acks.get(reconnect).error);
+    assert(h.state.displaySeen);
+    display = await connect(displayLogin);
+    assert(display.states[0][1].fresh);
+    assert(
+      !display.state.queue && !display.state.topics && !display.state.quizzes && !display.state.displayUrl,
+    );
+    assert(display.state.teams.every((t) => t.online && !t.url));
     const wrongOrigin = new WS(origin.replace("http", "ws") + "/team-ws", {
       origin: "https://invalid.example",
     });
@@ -108,7 +146,12 @@ async function exercise(n, sessionId) {
     assert(h.acks.get(id).error);
     assert.equal(h.state.status, "lobby");
   }
-  await act("start");
+  await act("start", { intro: true });
+  await until(() => display.state.phase === "intro");
+  assert(!display.state.question);
+  assert.equal(display.state.quiz.points, 3);
+  assert.equal(display.state.quiz.count, 4);
+  await act("next");
   const serverMs = [],
     ackMs = [],
     hostMs = [];
@@ -153,10 +196,28 @@ async function exercise(n, sessionId) {
       assert.equal(clients[0].state.buzz.position, positions[0]);
       console.log(n, "restore ms", Math.round(performance.now() - t));
     }
+    if (n === 2 && !cycle) {
+      const first = h.state.currentTeamId;
+      await act("results", { mode: "quiz" });
+      await until(() => display.state.results === "quiz" && clients.every((c) => c.state.results));
+      await act("results", { mode: null });
+      await until(() => clients.every((c) => !c.state.results));
+      assert.equal(first, h.state.currentTeamId);
+      assert.equal(h.state.queue.length, n);
+      await act("wrong", { teamId: first });
+      await until(() => display.state.wrongTeamId === first);
+      assert.notEqual(display.state.currentTeamId, first);
+      await act("undo");
+      await until(() => !display.state.wrongTeamId && display.state.currentTeamId === first);
+    }
     const teamId = h.state.currentTeamId;
     const version = h.state.version;
     await act("correct", { teamId });
-    await until(() => clients.every(c => c.state.phase === "closed"));
+    await until(
+      () => clients.every((c) => c.state.phase === "closed") && display.state.winnerTeamId === teamId,
+    );
+    assert.equal(display.state.awardedPoints, 3);
+    assert(!display.state.question.answer);
     for (const c of clients) {
       assert.equal(c.state.buzz.awardedPoints, c.state.team.id === teamId ? 3 : 0);
       assert.equal(c.state.buzz.status, c.state.team.id === teamId ? "correct" : "blocked");
@@ -189,6 +250,8 @@ async function exercise(n, sessionId) {
     assert((await connect(logins[0])).denied);
   }
   await act("finish");
+  await until(() => display.state.status === "completed");
+  assert((await connect(displayLogin)).denied);
   assert((await connect(logins[1])).denied);
   h.ws.close();
 }

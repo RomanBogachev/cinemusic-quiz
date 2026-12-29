@@ -2,14 +2,41 @@ const { WebSocketServer } = require("ws");
 const { createHash } = require("node:crypto");
 const { z } = require("zod");
 const { gameConfigured, accessToken, validAccess, parseSessionToken } = require("../lib/session.cjs");
-const { run, runBuzzBatch, snapshot, catalog } = require("./team-engine.cjs");
+const { run, runBuzzBatch, snapshot, catalog, rememberPosition } = require("./team-engine.cjs");
 
 const key = z.string().regex(/^[\w-]{1,128}$/);
 const hello = z.discriminatedUnion("role", [
   z.object({ role: z.literal("host"), sessionId: key.or(z.literal("")) }),
   z.object({ role: z.literal("team"), token: z.string().max(256), device: key.min(32) }),
-  z.object({ role: z.literal("display"), token: z.string().max(256) }),
+  z.object({
+    role: z.literal("display"),
+    token: z.string().max(256),
+    device: key.optional(),
+    resume: z.boolean().optional(),
+  }),
 ]);
+const seconds = z.number().finite().min(0).max(86400);
+const telemetry = z
+  .object({
+    type: z.literal("displayStatus"),
+    version: z.number().int().nonnegative(),
+    status: z
+      .object({
+        active: z.boolean(),
+        fullscreen: z.boolean(),
+        wakeLock: z.boolean(),
+        playback: z.enum(["idle", "ready", "playing", "paused", "ended", "blocked", "loading", "error"]),
+        position: seconds,
+        duration: seconds,
+        muted: z.boolean(),
+        volume: z.number().min(0).max(1),
+        error: z.string().max(160).optional(),
+        mediaId: key.nullable(),
+        roundId: key.nullable(),
+      })
+      .strict(),
+  })
+  .strict();
 const command = z.object({ type: key, id: key }).passthrough();
 const finished = (s) => ["completed", "cancelled"].includes(s);
 const allowed = (a) => a && !a.revoked && a.expiresAt > new Date();
@@ -58,6 +85,9 @@ async function join(db, ws, msg) {
     token,
     secret: access.secret,
     accessId: access.id,
+    expiresAt: access.expiresAt,
+    device,
+    resume: parsed.data.resume,
   };
   if (role === "team") {
     identity.device = createHash("sha256").update(device).digest("hex");
@@ -106,9 +136,15 @@ function project(state, actor) {
     return {
       ...base,
       team: clean(teams.find((t) => t.id === id)),
+      results: Boolean(results),
       testCount: state.tests?.[id] || 0,
-      buzz: buzz ? { position: buzz.position, status: buzz.status,
-        awardedPoints: buzz.status === "correct" ? state.awardedPoints : 0 } : null,
+      buzz: buzz
+        ? {
+            position: buzz.position,
+            status: buzz.status,
+            awardedPoints: buzz.status === "correct" ? state.awardedPoints : 0,
+          }
+        : null,
       isCurrent: currentTeamId === id,
     };
   }
@@ -134,12 +170,18 @@ function project(state, actor) {
   return {
     ...base,
     question,
-    teams: teams.map(clean),
+    version: state.version,
+    teams: teams.map((t) => ({ ...clean(t), online: !!t.online })),
+    winnerTeamId: queue.find((b) => b.status === "correct")?.teamId ?? null,
+    wrongTeamId: phase === "revealed" ? null : (state.wrongTeamId ?? null),
+    awardedPoints: state.awardedPoints ?? 0,
     currentTeamId,
     questionIndex,
     results,
     media,
-    quiz: quiz ? { title: quiz.title, count: quiz.count } : null,
+    quiz: quiz
+      ? { title: quiz.title, count: quiz.count, points: quiz.points, coverImage: quiz.coverImage }
+      : null,
   };
 }
 
@@ -148,8 +190,56 @@ function attach(db) {
   const peers = (id) => [...wss.clients].filter((w) => w.actor?.sessionId === id && w.readyState === 1);
   const active = new Map();
   let closing = false;
+  // Only checkpoint the acknowledged position. A display never issues game commands.
+  const checkpoints = new Set();
+  function checkpoint(ws, force = false) {
+    const report = ws.report;
+    if (
+      !report?.mediaId ||
+      !report.roundId ||
+      !report.active ||
+      !["playing", "paused", "ended"].includes(report.playback)
+    )
+      return;
+    if (!force && Date.now() - (ws.savedAt || 0) < 5000) return;
+    if (ws.savedMedia === report.mediaId && ws.savedPosition === report.position) return;
+    ws.savedAt = Date.now();
+    ws.savedMedia = report.mediaId;
+    ws.savedPosition = report.position;
+    const pending = rememberPosition(db, ws.actor.sessionId, report.roundId, report.mediaId, report.position)
+      .catch((e) => console.warn("display checkpoint failed", e.code || e.name))
+      .finally(() => checkpoints.delete(pending));
+    checkpoints.add(pending);
+    return pending;
+  }
+  function reportDisplay(ws, cmd) {
+    const parsed = telemetry.safeParse(cmd);
+    if (!parsed.success) return deny(ws);
+    const { version, status } = parsed.data;
+    const sent = ws.sent;
+    if (
+      !sent ||
+      version !== sent.version ||
+      status.mediaId !== sent.mediaId ||
+      status.roundId !== sent.roundId
+    )
+      return;
+    if (ws.actor.expiresAt <= new Date()) return deny(ws);
+    ws.report = status;
+    checkpoint(ws);
+    for (const w of peers(ws.actor.sessionId)) {
+      if (w.actor.role === "host") send(w, { type: "telemetry", version, status });
+    }
+  }
   function distribute(id, { state, access }) {
     const list = peers(id);
+    const online = new Set();
+    for (const w of list) {
+      if (w.actor.role !== "team") continue;
+      const row = access.find((r) => r.id === w.actor.accessId);
+      if (validAccess(row, w.actor.token) && row.device === w.actor.device) online.add(w.actor.teamId);
+    }
+    const displayState = { ...state, teams: state.teams.map((t) => ({ ...t, online: online.has(t.id) })) };
     for (const w of list) {
       const a = w.actor;
       if (a.role === "host") continue;
@@ -158,7 +248,17 @@ function attach(db) {
         send(w, { type: "state", state: project(state, a) });
         w.close(4000);
       } else if (!validAccess(row, a.token) || (a.teamId && row.device !== a.device)) deny(w);
-      else send(w, { type: "state", state: project(state, a) });
+      else if (a.role === "display") {
+        const sent = {
+          version: state.version,
+          roundId: state.roundId ?? null,
+          mediaId: state.media?.id ?? null,
+        };
+        if (w.report && (sent.roundId !== w.report.roundId || sent.mediaId !== w.report.mediaId))
+          w.report = null;
+        send(w, { type: "state", state: { ...project(displayState, a), fresh: !w.sent } });
+        w.sent = sent;
+      } else send(w, { type: "state", state: project(state, a) });
     }
     for (const w of list.filter((w) => w.actor.role === "host")) {
       const info = (teamId) => {
@@ -177,6 +277,9 @@ function attach(db) {
         };
       };
       const display = info(null);
+      const screen = list.find((p) => p.actor.role === "display" && p.readyState === 1);
+      const projection = project(state, { role: "display" });
+      if (display.online) w.displaySeen = true;
       send(w, {
         type: "state",
         state: {
@@ -184,6 +287,11 @@ function attach(db) {
           serverTime: Date.now(),
           displayUrl: display.url,
           displayOnline: display.online,
+          displaySeen: !!w.displaySeen,
+          displayRtt: display.rtt,
+          displayStatus: screen?.report || null,
+          quiz: projection.quiz,
+          winnerTeamId: projection.winnerTeamId,
           teams: state.teams.map((t) => ({ ...t, ...info(t.id) })),
         },
       });
@@ -247,8 +355,22 @@ function attach(db) {
         try {
           if (!actor) {
             if (ws.readyState !== 1) continue;
-            ws.actor = await join(db, ws, cmd);
-            if (ws.actor) refresh(ws.actor.sessionId);
+            const identity = await join(db, ws, cmd);
+            if (!identity || ws.readyState !== 1) continue;
+            if (identity.role === "display") {
+              const old = peers(identity.sessionId).find((p) => p.actor.role === "display");
+              if (old) {
+                // A background retry must never displace a newly opened window.
+                if (identity.resume && identity.device !== old.actor.device) {
+                  deny(ws, "Другой игровой экран уже подключён.");
+                  continue;
+                }
+                deny(old, "Игровой экран открыт на другом устройстве.");
+                await checkpoint(old, true);
+              }
+            }
+            ws.actor = identity;
+            refresh(identity.sessionId);
           } else if (actor.role === "team") {
             while (jobs[0]?.actor?.role === "team" && jobs[0].actor.sessionId === actor.sessionId)
               group.push(jobs.shift());
@@ -259,6 +381,26 @@ function attach(db) {
             if (!(await host(db, ws))) {
               deny(ws);
               continue;
+            }
+            if (cmd.type === "reconnectDisplay") {
+              const screen = peers(actor.sessionId).find((p) => p.actor.role === "display");
+              if (!screen || screen.sent?.version !== cmd.version) {
+                ack(
+                  first,
+                  Object.assign(new Error("Проверьте подключение игрового экрана."), { domain: true }),
+                );
+              } else {
+                checkpoint(screen, true);
+                screen.close(4010);
+                ack(first, {});
+              }
+              refresh(actor.sessionId);
+              continue;
+            }
+            // Capture the last observed playhead before hiding the question.
+            if (cmd.type === "pause" || (cmd.type === "results" && cmd.mode)) {
+              const screen = peers(actor.sessionId).find((p) => p.actor.role === "display");
+              if (screen?.sent?.version === cmd.version) await checkpoint(screen, true);
             }
             const result = await run(db, actor, cmd);
             ack(first, result);
@@ -292,6 +434,12 @@ function attach(db) {
     ws.on("error", () => ws.terminate());
     ws.on("close", () => {
       clearTimeout(timeout);
+      if (
+        !closing &&
+        ws.actor?.role === "display" &&
+        !peers(ws.actor.sessionId).some((p) => p.actor.role === "display")
+      )
+        checkpoint(ws, true);
       if (ws.actor?.sessionId) refresh(ws.actor.sessionId);
     });
     ws.pongAt = Date.now();
@@ -321,6 +469,7 @@ function attach(db) {
       } else {
         if (cmd?.type === "ping" && Number.isFinite(cmd.at)) return send(ws, { type: "pong", at: cmd.at });
         const a = ws.actor;
+        if (a.role === "display" && cmd?.type === "displayStatus") return reportDisplay(ws, cmd);
         if (
           !command.safeParse(cmd).success ||
           a.role === "display" ||
@@ -363,10 +512,14 @@ function attach(db) {
     async close() {
       closing = true;
       clearInterval(heartbeat);
-      for (const ws of wss.clients) ws.close(1001);
+      for (const ws of wss.clients) {
+        if (ws.actor?.role === "display") checkpoint(ws, true);
+        ws.close(1001);
+      }
       wss.close();
       // Keep Prisma alive until pending commits and snapshot reads settle.
-      while (busy || jobs.length || active.size) await new Promise(resolve => setTimeout(resolve, 10));
+      while (busy || jobs.length || active.size || checkpoints.size)
+        await new Promise((resolve) => setTimeout(resolve, 10));
     },
   };
 }

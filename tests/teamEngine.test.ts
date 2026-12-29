@@ -9,6 +9,7 @@ const {
   snapshot,
   publicQuestion,
   mediaState,
+  rememberPosition,
   runBuzzBatch,
 } = require("../scripts/team-engine.cjs");
 
@@ -183,14 +184,32 @@ test(
       const job = input(teamId, (await readEmpty()).roundId);
       return run(db, { ...job.actor, sessionId: empty.sessionId }, job.cmd);
     };
-    await step("start");
+    await step("start", { intro: true });
+    assert.equal((await readEmpty()).phase, "intro");
+    assert.equal((await readEmpty()).question, null);
+    await assert.rejects(press(teamIds[0]), /закрыт/);
+    await step("next");
     await step("reveal");
     await assert.rejects(press(teamIds[0]), /закрыт/);
     await step("next");
+    assert.equal((await readEmpty()).phase, "intro");
+    await step("next");
     await press(teamIds[0]);
+    const queue = (await readEmpty()).queue;
+    for (const mode of ["quiz", "session", "total"]) {
+      await step("results", { mode });
+      await assert.rejects(press(teamIds[1]), /закрыт/);
+      await assert.rejects(step("reveal"), /вернитесь/);
+      assert.deepEqual((await readEmpty()).queue, queue);
+    }
+    await step("results", { mode: null });
+    assert.equal((await readEmpty()).currentTeamId, teamIds[0]);
+    assert.equal((await press(teamIds[1])).position, 2);
     await step("reveal");
     assert.equal((await readEmpty()).queue[0].status, "blocked");
-    await assert.rejects(press(teamIds[1]), /закрыт/);
+    assert.equal((await readEmpty()).queue[1].status, "blocked");
+    await step("next");
+    assert.equal((await readEmpty()).phase, "intro");
     await step("next");
     await press(teamIds[0]);
     await step("correct", { teamId: teamIds[0] });
@@ -265,6 +284,17 @@ test(
     assert.notEqual(prior.secret, access.secret);
     await act("start");
     await act("media", { action: "play" });
+    const original = await read();
+    await rememberPosition(db, sessionId, original.roundId, original.media.id, 2);
+    await rememberPosition(db, sessionId, "stale", original.media.id, 9);
+    assert.equal((await read()).version, original.version);
+    await act("media", { action: "volume", volume: 0.4 });
+    assert.equal((await read()).media.id, original.media.id);
+    await act("results", { mode: "quiz" });
+    assert.equal((await read()).media.position, 2);
+    await act("results", { mode: null });
+    assert.equal((await read()).media.action, "pause");
+    await act("media", { action: "play" });
     const playing = (await read()).media;
     assert.equal(playing.muted, true);
     await assert.rejects(act("media", { action: "unmute" }), /Звук/);
@@ -274,6 +304,9 @@ test(
     const cmd = { type: "buzz", roundId: (await read()).roundId, id: randomUUID() };
     await assert.rejects(run(db, actor, cmd), /закрыт/);
     await act("resume");
+    assert.equal((await read()).media.action, "pause");
+    await act("media", { action: "play" });
+    const resumed = (await read()).media;
     await assert.rejects(run(db, { ...actor, secret: prior.secret }, cmd), /доступа/);
     await run(db, actor, cmd);
     await act("close");
@@ -283,9 +316,10 @@ test(
     await act("correct", { teamId });
     const scored = await read();
     assert.equal(scored.teams[0].points, 6);
-    assert.deepEqual(scored.media, playing);
+    assert.deepEqual(scored.media, resumed);
     await act("reveal");
     const revealed = await read();
+    assert.equal(revealed.media.volume, 0.4);
     assert.equal(revealed.media.muted, false);
     assert.equal(revealed.media.position, 0);
     assert.equal(revealed.media.action, "play");

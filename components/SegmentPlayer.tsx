@@ -23,7 +23,19 @@ export type MediaCommand = {
   duration: Duration;
 };
 
-type DisplayControl = { command: MediaCommand | null; serverTime: number };
+export type MediaReport = {
+  playback: "ready" | "loading" | "playing" | "paused" | "ended" | "blocked" | "error";
+  position: number;
+  duration: number;
+  muted: boolean;
+  volume: number;
+  error?: string;
+};
+type DisplayControl = {
+  command: (MediaCommand & { volume?: number }) | null;
+  serverTime: number;
+  onStatus?: (report: MediaReport) => void;
+};
 
 export function SegmentPlayer(props: (AudioProps | VideoProps) & { remote?: DisplayControl }) {
   const { remote } = props;
@@ -47,7 +59,7 @@ export function SegmentPlayer(props: (AudioProps | VideoProps) & { remote?: Disp
   const answerPlayback = !!(video && props.videoMuted && props.videoUnmuteOnAnswer && props.revealed);
   const locked = !!(video && props.videoMuted && !answerPlayback);
   const muted = locked || (remote ? !!remote.command?.muted : volume.muted);
-  const level = remote ? 1 : volume.level;
+  const level = remote ? remote.command?.volume ?? 1 : volume.level;
   const wasAnswer = useRef(false);
 
   const controlled = !!remote;
@@ -74,7 +86,8 @@ export function SegmentPlayer(props: (AudioProps | VideoProps) & { remote?: Disp
       media.currentTime = start;
       update(0);
     }
-    media.volume = level;
+    // Some mobile browsers reserve volume for the physical controls.
+    try { media.volume = level; } catch { /* Report the actual level below. */ }
     media.muted = muted;
     if (restart && end > start) startPlayback(media);
   }, [answerPlayback, muted, level, start, end, controlled, startPlayback]);
@@ -178,6 +191,32 @@ export function SegmentPlayer(props: (AudioProps | VideoProps) & { remote?: Disp
     run(true, d, position, cmd.action === "pause");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remote?.command?.id]);
+  // Measure the element, not the requested state. Transitions are immediate,
+  // while playhead updates are limited to twice per second.
+  const notify = remote?.onStatus;
+  const command = remote?.command;
+  useEffect(() => {
+    if (!notify) return;
+    const media = ref.current!;
+    function sample() {
+      const position = Math.min(length, Math.max(0, media.currentTime - start));
+      const failed = !!media.error || status.startsWith("Не");
+      const playback = blocked ? "blocked" : failed ? "error"
+        : media.ended || (length > 0 && position >= length - 0.02 && media.paused) ? "ended"
+        : status || (!media.paused && media.readyState < 2) ? "loading"
+        : !media.paused ? "playing" : command?.action === "pause" ? "paused" : "ready";
+      notify?.({playback, position, duration: length, volume: media.volume, muted: media.muted,
+        error: failed ? status || "Не удалось загрузить медиа" : undefined});
+    }
+    sample();
+    const events = ["ended", "seeked", "volumechange", "pause", "playing", "error"];
+    events.forEach(event => media.addEventListener(event, sample));
+    const timer = playing ? window.setInterval(sample, 500) : undefined;
+    return () => {
+      events.forEach(event => media.removeEventListener(event, sample));
+      window.clearInterval(timer);
+    };
+  }, [notify, command?.id, command?.action, start, length, playing, status, blocked]);
   useEffect(() => {
     if (!playing) return;
     const media = ref.current!;

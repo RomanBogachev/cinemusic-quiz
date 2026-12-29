@@ -2,12 +2,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Role = "host" | "display" | "team";
+export type DisplayStatus = {
+  active: boolean;
+  fullscreen: boolean;
+  wakeLock: boolean;
+  playback: "idle" | "ready" | "playing" | "paused" | "ended" | "blocked" | "loading" | "error";
+  position: number;
+  duration: number;
+  muted: boolean;
+  volume: number;
+  error?: string;
+  mediaId: string | null;
+  roundId: string | null;
+};
 type Ack = { position?: number; sessionId?: string; teamId?: string };
 type Pending = { resolve: (value: Ack) => void; reject: (error: Error) => void; timer: number };
 type Command = { type: string; id?: string; [key: string]: unknown };
 type Message<T> =
   | { type: "ack"; id: string; result?: Ack; error?: string }
   | { type: "state"; state: T }
+  | { type: "telemetry"; version: number; status: DisplayStatus }
   | { type: "denied"; error: string }
   | { type: "pong"; at: number };
 
@@ -28,6 +42,9 @@ export function useGame<T extends object>(role: Role, sessionId = "") {
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const [rtt, setRtt] = useState(0);
+  const [connection, setConnection] = useState(0);
+  const telemetry = useRef<(status: DisplayStatus) => void>();
+  const report = useCallback((status: DisplayStatus) => telemetry.current?.(status), []);
   const socket = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<string, Pending>());
   useEffect(() => {
@@ -38,6 +55,8 @@ export function useGame<T extends object>(role: Role, sessionId = "") {
     const requests = pending.current;
     const token = location.hash.slice(1);
     let device: string | undefined;
+    let resume = false;
+    if (role === "display") device = unique();
     if (role !== "host" && !token) {
       setError("Откройте полную ссылку от ведущего.");
       return;
@@ -56,21 +75,56 @@ export function useGame<T extends object>(role: Role, sessionId = "") {
         (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/team-ws",
       );
       socket.current = ws;
+      let first = true;
+      let reportTimer = 0;
+      let lastReport = 0;
+      let version: unknown;
+      let latest: DisplayStatus | undefined;
+      // Coalesce bursts from player events. Limit progress updates to five per second.
+      function flush() {
+        reportTimer = 0;
+        if (!latest || stopped || socket.current !== ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: "displayStatus", version, status: latest }));
+        lastReport = Date.now();
+      }
       last = Date.now();
       ws.onopen = () => {
         if (stopped) return ws.close();
-        ws.send(JSON.stringify({ role, sessionId, device, token: role === "host" ? undefined : token }));
+        ws.send(
+          JSON.stringify({ role, sessionId, device, resume, token: role === "host" ? undefined : token }),
+        );
       };
       ws.onmessage = (e) => {
         if (stopped || socket.current !== ws) return;
         const msg: Message<T> = JSON.parse(e.data);
         last = Date.now();
         if (msg.type === "state") {
+          if (role === "display") {
+            version = "version" in msg.state ? msg.state.version : undefined;
+            if (first) {
+              first = false;
+              resume = true;
+              setConnection((count) => count + 1);
+              telemetry.current = (status) => {
+                latest = status;
+                if (!reportTimer)
+                  reportTimer = window.setTimeout(flush, Math.max(0, 200 + lastReport - Date.now()));
+              };
+            }
+          }
           attempt = 0;
           setState(msg.state);
           setConnected(true);
           setError("");
+        } else if (msg.type === "telemetry" && role === "host") {
+          setState((old) =>
+            old && "version" in old && old.version === msg.version
+              ? { ...old, displayStatus: msg.status }
+              : old,
+          );
         } else if (msg.type === "denied") {
+          stopped = true;
+          if (role === "display") document.documentElement.dataset.displayReplaced = "true";
           setConnected(false);
           setError(msg.error);
           setState(null);
@@ -85,7 +139,9 @@ export function useGame<T extends object>(role: Role, sessionId = "") {
         }
       };
       ws.onclose = (e) => {
+        clearTimeout(reportTimer);
         if (socket.current !== ws) return;
+        telemetry.current = undefined;
         setConnected(false);
         for (const item of requests.values()) {
           clearTimeout(item.timer);
@@ -123,6 +179,14 @@ export function useGame<T extends object>(role: Role, sessionId = "") {
       }
       connect();
     }
+    // A named window navigated to a rotated link only receives a hashchange.
+    function changeLink() {
+      if (location.hash.slice(1) !== token) location.reload();
+    }
+    if (role === "display") {
+      delete document.documentElement.dataset.displayReplaced;
+      window.addEventListener("hashchange", changeLink);
+    }
     void init();
     function check() {
       const ws = socket.current;
@@ -143,6 +207,7 @@ export function useGame<T extends object>(role: Role, sessionId = "") {
       stopped = true;
       clearTimeout(retry);
       clearInterval(heartbeat);
+      window.removeEventListener("hashchange", changeLink);
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", check);
       socket.current?.close();
@@ -166,5 +231,5 @@ export function useGame<T extends object>(role: Role, sessionId = "") {
       }),
     [connected, sessionId, version],
   );
-  return { state, connected, error, send, rtt };
+  return { state, connected, error, send, rtt, report, connection };
 }

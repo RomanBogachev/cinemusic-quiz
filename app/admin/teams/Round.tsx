@@ -6,6 +6,7 @@ import {
   Play,
   Pause,
   Square,
+  RotateCcw,
   Undo2,
   Volume2,
   VolumeX,
@@ -13,6 +14,8 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import Preview from "../../display/Preview";
+import { playbackLabels } from "./ScreenControls";
 import { getCategoryDisplayName } from "@/lib/categories";
 import { Badge, Connection } from "./shared";
 import type { Actions, Session } from "./types";
@@ -25,113 +28,173 @@ const labels: Record<string, string> = {
   cancelled: "Вопрос завершён",
 };
 
+function Slider({
+  label,
+  value,
+  max,
+  step,
+  disabled,
+  commit,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  step: number;
+  disabled: boolean;
+  commit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<number | null>(null);
+  function release(input: HTMLInputElement) {
+    if (draft !== null && !disabled) commit(input.valueAsNumber);
+    setDraft(null);
+  }
+  return (
+    <input
+      type="range"
+      className="min-w-0 w-full"
+      aria-label={label}
+      step={step}
+      min={0}
+      max={max}
+      value={draft ?? Math.min(value, max)}
+      onChange={(e) => setDraft(e.currentTarget.valueAsNumber)}
+      onPointerUp={(e) => release(e.currentTarget)}
+      onKeyUp={(e) => release(e.currentTarget)}
+      onPointerCancel={() => setDraft(null)}
+      onBlur={() => setDraft(null)}
+      disabled={disabled}
+    />
+  );
+}
+
 function Player({ game: g, actions: { run, busy } }: Props) {
   const q = g.question!,
-    m = g.media,
-    video = useRef<HTMLVideoElement>(null);
-  const [now, set] = useState(Date.now);
+    m = g.media;
   const audio = q.mediaType === "audio";
   const locked =
     !audio &&
     q.videoMuted &&
     !(q.videoUnmuteOnAnswer && g.phase === "revealed");
-  const [seek, setSeek] = useState<number | null>(null);
-  function commitSeek(input: HTMLInputElement) {
-    if (seek !== null) void cmd("seek", { position: input.valueAsNumber });
-    setSeek(null);
-  }
+  const status = g.displayOnline ? g.displayStatus : null;
+  const confirmed =
+    status?.roundId === g.roundId && status.mediaId === (m?.id ?? null)
+      ? status
+      : null;
+  const duration = m?.duration ?? 5;
   const length = audio
-    ? m?.duration || 5
-    : (q.videoEnd || 0) - (q.videoStart || 0);
-  const time =
-    (m?.position || 0) +
-    (m?.action === "play" ? Math.max(0, now - m.at) / 1000 : 0);
-  const playing = m?.action === "play" && (length <= 0 || time < length);
-  const muted = m?.muted ?? q.videoMuted;
+    ? duration
+    : confirmed?.duration ||
+      Math.max(0, (q.videoEnd || 0) - (q.videoStart || 0));
+  const time = confirmed?.position ?? m?.position ?? 0;
+  const playing = confirmed?.playback === "playing";
+  const muted = confirmed?.muted ?? m?.muted ?? (!audio && q.videoMuted);
+  const volume = confirmed?.volume ?? m?.volume ?? 1;
+  const disabled = busy || !status?.active;
   const cmd = (action: string, data = {}) => run("media", { action, ...data });
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => set(Date.now()), 100);
-    return () => clearInterval(timer);
-  }, [playing]);
-  useEffect(() => {
-    const v = video.current;
-    if (!v) return;
-    v.muted = true;
-    v.currentTime =
-      (q.videoStart || 0) +
-      (m?.position || 0) +
-      (playing && m?.at ? Math.max(0, Date.now() - m.at) / 1000 : 0);
-    if (playing) void v.play().catch(() => {});
-    else v.pause();
-  }, [playing, q.videoStart, m?.id, m?.position, m?.at]);
   return (
-    <>
-      {!audio && (
-        <video
-          muted
-          playsInline
-          ref={video}
-          className="host-stage"
-          src={q.mediaFilePath || undefined}
-        />
+    <div className="host-player">
+      <div className="host-line justify-between text-muted text-sm">
+        <span>
+          {!status?.active
+            ? "Активируйте игровой экран"
+            : confirmed
+              ? playbackLabels[confirmed.playback]
+              : "Ожидаем подтверждения"}
+        </span>
+        <span className="tabular-nums">
+          {time.toFixed(1)}
+          {length > 0 && " / " + length.toFixed(1)} с
+        </span>
+      </div>
+      {confirmed?.error && (
+        <p role="alert" className="text-orange-300">
+          {confirmed.error}
+        </p>
       )}
-      <p className="text-muted text-sm">
-        Воспроизведение на игровом экране ·{" "}
-        {Math.min(time, length || time).toFixed(1)} с
-      </p>
       {length > 0 && (
-        <input
-          type="range"
-          className="w-full"
-          aria-label="Позиция фрагмента"
+        <Slider
+          label="Позиция фрагмента"
           step={0.1}
-          min={0}
+          value={time}
           max={length}
-          value={seek ?? Math.min(time, length)}
-          onChange={(e) => setSeek(e.currentTarget.valueAsNumber)}
-          onPointerUp={(e) => commitSeek(e.currentTarget)}
-          onPointerCancel={() => setSeek(null)}
-          onBlur={() => setSeek(null)}
-          onKeyUp={(e) => commitSeek(e.currentTarget)}
-          disabled={busy}
+          disabled={disabled}
+          commit={(position) => cmd("seek", { position })}
         />
       )}
-      <div className="host-line">
-        {audio &&
-          [1, 3, 5, 10].map((duration) => (
+      {audio && (
+        <div className="host-line">
+          {[1, 3, 5, 10].map((n) => (
             <button
-              key={duration}
-              disabled={busy}
-              className={duration === length ? "btn btn-primary" : "btn"}
-              onClick={() => cmd("play", { duration, position: 0 })}
+              key={n}
+              disabled={disabled}
+              aria-pressed={duration === n}
+              className={duration === n ? "btn btn-primary" : "btn"}
+              onClick={() => cmd("play", { duration: n, position: 0 })}
             >
-              {duration} с
+              {n} с
             </button>
           ))}
+        </div>
+      )}
+      <div className="host-line">
         <button
           className="btn"
-          disabled={busy}
+          disabled={disabled}
           data-key="p"
-          onClick={() => cmd(playing ? "pause" : "play")}
+          onClick={() =>
+            playing
+              ? cmd("pause", { position: time })
+              : cmd("play", {
+                  position: confirmed?.playback === "ended" ? 0 : time,
+                })
+          }
         >
           {playing ? <Pause size={17} /> : <Play size={17} />}
           {playing ? "Пауза" : "Воспроизвести"}
           <kbd aria-hidden="true">P</kbd>
         </button>
-        <button className="btn" disabled={busy} onClick={() => cmd("stop")}>
-          <Square size={15} /> Стоп
+        <button className="btn" disabled={disabled} onClick={() => cmd("stop")}>
+          <Square size={15} />
+          Стоп
         </button>
         <button
           className="btn"
-          disabled={busy || locked}
+          disabled={disabled}
+          onClick={() => cmd("play", { position: 0 })}
+        >
+          <RotateCcw size={15} />
+          Повторить
+        </button>
+      </div>
+      <div className="host-volume">
+        <button
+          className="btn"
+          disabled={disabled || locked}
           onClick={() => cmd(muted ? "unmute" : "mute")}
         >
           {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           {muted ? "Включить звук" : "Без звука"}
         </button>
+        <Slider
+          label="Громкость"
+          step={0.01}
+          max={1}
+          value={volume}
+          disabled={disabled || locked}
+          commit={(value) => cmd("volume", { volume: value })}
+        />
+        <span className="text-muted tabular-nums text-sm">
+          {Math.round(volume * 100)}%
+        </span>
       </div>
-    </>
+      {locked && (
+        <small className="text-muted">
+          {q.videoUnmuteOnAnswer
+            ? "Звук включится при раскрытии ответа"
+            : "Звук отключён в настройках вопроса"}
+        </small>
+      )}
+    </div>
   );
 }
 
@@ -190,7 +253,9 @@ function Queue({ game: g, actions: { run, busy } }: Props) {
     <section className="panel host-card host-control">
       <div className="host-round-state" aria-live="polite" aria-atomic="true">
         <div>
-          {paused ? (
+          {g.results ? (
+            <strong>На экране результаты</strong>
+          ) : paused ? (
             <strong>Игра на паузе</strong>
           ) : scored ? (
             <>
@@ -367,7 +432,7 @@ function Queue({ game: g, actions: { run, busy } }: Props) {
 export function Round({ game: g, actions }: Props) {
   const q = g.question!,
     quiz = g.quizzes[g.quizIndex];
-  const disabled = actions.busy || g.status === "paused";
+  const disabled = actions.busy || g.status === "paused" || !!g.results;
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
@@ -376,7 +441,7 @@ export function Round({ game: g, actions }: Props) {
         e.ctrlKey ||
         e.metaKey ||
         e.shiftKey ||
-        document.querySelector("dialog[open]") ||
+        document.querySelector("dialog[open], .host-menu") ||
         (e.target instanceof Element &&
           e.target.closest("input,textarea,select,[contenteditable]"))
       )
@@ -395,27 +460,34 @@ export function Round({ game: g, actions }: Props) {
   return (
     <div className="host-columns host-round">
       <section className="panel host-card">
-        <div className="host-line justify-between">
-          <p className="text-muted">
-            {getCategoryDisplayName(quiz.category)} · Вопрос{" "}
-            {g.questionIndex + 1} / {quiz.count} · {quiz.points} очк.
-          </p>
+        <div
+          className={
+            q.mediaType === "audio" || q.mediaType === "video"
+              ? "host-media-preview"
+              : "grid gap-2"
+          }
+        >
+          <div className="grid gap-1">
+            <p className="text-muted text-sm">
+              {getCategoryDisplayName(quiz.category)} · Вопрос{" "}
+              {g.questionIndex + 1} / {quiz.count} · {quiz.points} очк.
+            </p>
+            <h2>{quiz.title}</h2>
+            <p className="host-gold">
+              Ответ · <strong>{q.answer}</strong>
+            </p>
+          </div>
+          <Preview state={g} />
         </div>
-        <h2>{quiz.title}</h2>
-        {q.mediaType === "image" ? ( // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={q.mediaFilePath || undefined}
-            alt="Вопрос"
-            className="host-stage"
-          />
-        ) : q.mediaType === "text" ? (
-          <p className="text-lg whitespace-pre-wrap">{q.title}</p>
-        ) : (
-          <Player key={g.roundId} game={g} actions={actions} />
+        {q.mediaType === "text" && (
+          <details>
+            <summary>Текст вопроса</summary>
+            <p className="whitespace-pre-wrap">{q.title}</p>
+          </details>
         )}
-        <p className="host-gold text-lg">
-          Ответ · <strong>{q.answer}</strong>
-        </p>
+        {(q.mediaType === "audio" || q.mediaType === "video") && (
+          <Player key={g.roundId} {...controls} />
+        )}
       </section>
       <Queue {...controls} />
     </div>

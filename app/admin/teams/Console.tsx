@@ -1,44 +1,24 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  Monitor,
+  ArrowLeft,
   Pause,
   Play,
   Trophy,
   SkipForward,
   ArrowUp,
   ArrowDown,
-  Copy,
   ExternalLink,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { StudioDialog } from "@/components/StudioDialog";
 import type { Actions, Member, Session } from "./types";
 import { AddQuiz, Badge, Connection, statuses } from "./shared";
+import Preview from "../../display/Preview";
+import { ScreenControls, CopyLink } from "./ScreenControls";
 import { Round } from "./Round";
 
 type Props = { game: Session; actions: Actions };
-function CopyLink({ url }: { url: string }) {
-  const [done, set] = useState(false);
-  return (
-    <button
-      className="btn"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(url);
-          set(true);
-          setTimeout(() => set(false), 2000);
-        } catch {
-          prompt("Скопируйте ссылку", url);
-        }
-      }}
-    >
-      <Copy size={15} />
-      {done ? "Скопировано" : "Скопировать"}
-    </button>
-  );
-}
-
 function Invitation({
   game,
   actions: { run, busy },
@@ -213,7 +193,7 @@ function Playlist({ game: g, actions: { busy, run } }: Props) {
         {g.question && (
           <button
             className="btn justify-self-start"
-            disabled={busy || g.status === "paused"}
+            disabled={busy || g.status === "paused" || !!g.results}
             onClick={() =>
               confirm(
                 "Завершить текущий квиз и пропустить оставшиеся вопросы?",
@@ -260,31 +240,6 @@ function Scoreboard({
           <Trophy size={20} className="text-purple-300" />
           Результаты
         </h2>
-        {live && (
-          <div className="host-line">
-            На экран
-            {modes.map(([mode, label]) => (
-              <button
-                key={mode}
-                className="btn host-results"
-                aria-pressed={g.results === mode}
-                disabled={busy}
-                onClick={() => run("results", { mode })}
-              >
-                <Trophy size={16} /> {label}
-              </button>
-            ))}
-            {g.results && (
-              <button
-                className="btn"
-                disabled={busy}
-                onClick={() => run("results", { mode: null })}
-              >
-                Вернуть игру
-              </button>
-            )}
-          </div>
-        )}
       </div>
       <div className="overflow-auto">
         <table className="host-table">
@@ -336,15 +291,9 @@ export function Console(props: Props) {
   } = props;
   const lobby = g.status === "lobby",
     live = ["active", "paused"].includes(g.status);
-  const screenLinks = g.displayUrl && (
-    <>
-      <a className="btn" href={g.displayUrl} target="_blank" rel="noreferrer">
-        <Monitor size={16} />
-        Игровой экран
-      </a>
-      <CopyLink url={g.displayUrl} />
-    </>
-  );
+  const draft = g.status === "draft";
+  const intro = g.phase === "intro";
+  const screens = draft || lobby || live;
   const invites = (
     <div className="host-invites">
       {g.teams.map((t) => (
@@ -358,20 +307,22 @@ export function Console(props: Props) {
         <Link href="/admin/teams" className="studio-link">
           ← Все сессии
         </Link>
-        {(lobby || live) && (
-          <div className="host-line">
-            <small className={g.displayOnline ? "text-success" : "text-muted"}>
-              {g.displayOnline ? "Экран подключён" : "Экран не подключён"}
-            </small>
-            {lobby && screenLinks}
-          </div>
-        )}
+        {screens && <ScreenControls {...props} />}
       </div>
       <div className="studio-heading !mb-0">
         <div>
           <p className="studio-caption">{statuses[g.status]}</p>
           <h1>{g.name}</h1>
         </div>
+        {draft && (
+          <button
+            className="btn btn-primary"
+            disabled={busy}
+            onClick={() => run("lobby")}
+          >
+            Открыть лобби
+          </button>
+        )}
         {lobby && (
           <div className="host-line">
             <button
@@ -393,7 +344,7 @@ export function Console(props: Props) {
             <button
               disabled={busy}
               className="btn btn-primary"
-              onClick={() => run("start")}
+              onClick={() => run("start", { intro: true })}
             >
               Начать игру
             </button>
@@ -413,74 +364,117 @@ export function Console(props: Props) {
             ) : (
               <>
                 <Pause size={16} />
-                Пауза
+                Приостановить игру
               </>
             )}
           </button>
         )}
       </div>
-      {lobby && (
-        <>
-          <div className="host-line justify-between">
-            <strong>
-              Подключено команд · {g.teams.filter((t) => t.online).length} /{" "}
-              {g.teams.length}
-            </strong>
-            <span className="text-muted">
-              Каждой команде — свой QR-код. Нажмите на него для увеличения.
-            </span>
-          </div>
-          {invites}
-        </>
-      )}
-      {live && g.question && <Round {...props} />}
-      {live && !g.question && (
-        <div className="host-line">
-          Квиз завершён.
-          {g.quizIndex + 1 < g.quizzes.length ? (
+      {live && (
+        <div className="host-line host-ratings">
+          <span className="text-muted">Показать результаты</span>
+          {modes.map(([mode, label]) => (
             <button
-              className="btn btn-primary"
+              key={mode}
+              className="btn host-results"
+              aria-pressed={g.results === mode}
               disabled={busy}
-              onClick={() => run("next")}
+              onClick={() => run("results", { mode })}
             >
-              Следующий квиз
+              <Trophy size={16} /> {label}
             </button>
-          ) : (
-            " Добавьте квиз или завершите сессию."
+          ))}
+          {g.results && (g.question || intro) && (
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() => run("results", { mode: null })}
+            >
+              <ArrowLeft size={16} />
+              {intro ? "Вернуться к теме" : "Вернуться к вопросу"}
+            </button>
           )}
         </div>
       )}
-      {!lobby && <Scoreboard {...props} live={live} />}
-      {(lobby || live) && <Playlist {...props} />}
+      {!g.question && g.status !== "cancelled" && (
+        <div className="panel host-card host-overview">
+          <Preview state={g} />
+          <div className="grid gap-3 justify-items-start">
+            {(lobby || draft) && (
+              <>
+                <h2>
+                  Подключено команд · {g.teams.filter((t) => t.online).length} /{" "}
+                  {g.teams.length}
+                </h2>
+                <p className="text-muted">
+                  Перенесите окно на телевизор или откройте ссылку из меню на
+                  отдельном устройстве. Нажмите «Активировать игровой экран» на
+                  нём.
+                </p>
+                <p>
+                  Каждой команде — свой QR-код. Нажмите на него для увеличения.
+                </p>
+              </>
+            )}
+            {live && intro && (
+              <>
+                <h2>{g.quizzes[g.quizIndex].title}</h2>
+                <p className="text-muted">
+                  Вопросов · {g.quizzes[g.quizIndex].count} · За ответ{" "}
+                  {g.quizzes[g.quizIndex].points} очк.
+                </p>
+                <button
+                  className="btn btn-primary"
+                  disabled={busy || !!g.results || g.status === "paused"}
+                  onClick={() => run("next")}
+                >
+                  <Play size={16} />
+                  Первый вопрос
+                </button>
+              </>
+            )}
+            {live && !intro && (
+              <>
+                <h2>Квиз завершён</h2>
+                {g.quizIndex + 1 < g.quizzes.length ? (
+                  <button
+                    className="btn btn-primary"
+                    disabled={busy || g.status === "paused"}
+                    onClick={() => run("next")}
+                  >
+                    Следующий квиз
+                  </button>
+                ) : (
+                  <p>Добавьте квиз или завершите сессию.</p>
+                )}
+              </>
+            )}
+            {g.status === "completed" && <h2>Итоги сессии</h2>}
+          </div>
+        </div>
+      )}
+      {lobby && invites}
+      {live && g.question && <Round {...props} />}
+      {!draft && !lobby && <Scoreboard {...props} live={live} />}
+      {screens && <Playlist {...props} />}
       {live && (
         <details className="panel host-card">
           <summary>Ссылки и устройства команд</summary>
-          <div className="host-line">{screenLinks}</div>
+
           {invites}
         </details>
       )}
-      {(lobby || live) && (
+      {screens && (
         <div className="host-line justify-end">
-          {" "}
-          <button
-            className="studio-link"
-            disabled={busy}
-            onClick={() =>
-              confirm("Заменить ссылку игрового экрана?") &&
-              run("rotate", { teamId: null })
-            }
-          >
-            Заменить ссылку экрана
-          </button>
           <button
             className="btn text-danger"
             disabled={busy}
             onClick={() =>
               confirm("Доступ команд будет закрыт. Продолжить?") &&
-              run(lobby ? "cancel" : "finish")
+              run(lobby || draft ? "cancel" : "finish")
             }
           >
-            {lobby ? "Отменить сессию" : "Завершить сессию"}
+            {lobby || draft ? "Отменить сессию" : "Завершить сессию"}
           </button>
         </div>
       )}
